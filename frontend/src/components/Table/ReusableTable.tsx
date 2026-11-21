@@ -19,12 +19,17 @@ import {
   ListItemText,
   Collapse,
   Chip,
+  IconButton,
+  Tooltip,
+  Menu,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import FilterAltIcon from '@mui/icons-material/FilterAlt';
 import FilterAltOffIcon from '@mui/icons-material/FilterAltOff';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import * as XLSX from 'xlsx';
 
 export interface Column<T> {
   key: keyof T;
@@ -49,6 +54,8 @@ export interface ReusableTableProps<T> {
   showColorFilter?: boolean;
   showAdvancedFilters?: boolean;
   autoScrollToBottom?: boolean;
+  showExportExcel?: boolean;
+  exportFileName?: string;
 }
 
 export default function ReusableTable<T extends Record<string, any>>({
@@ -64,6 +71,8 @@ export default function ReusableTable<T extends Record<string, any>>({
   showColorFilter,
   showAdvancedFilters: allowAdvancedFilters = true,
   autoScrollToBottom = false,
+  showExportExcel = true,
+  exportFileName = 'reporte_obras',
 }: ReusableTableProps<T>) {
   const [search, setSearch] = useState('');
   const [orderBy, setOrderBy] = useState<keyof T | null>(defaultOrderBy || null);
@@ -92,6 +101,129 @@ export default function ReusableTable<T extends Record<string, any>>({
   const [fechaDesde, setFechaDesde] = useState<string>('');
   const [fechaHasta, setFechaHasta] = useState<string>('');
   const [contratistaFilter, setContratistaFilter] = useState<string>('TODOS');
+
+  // Excel Export Menu State & Handlers
+  const [excelMenuAnchor, setExcelMenuAnchor] = useState<null | HTMLElement>(null);
+
+  const handleExcelMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
+    setExcelMenuAnchor(event.currentTarget);
+  };
+
+  const handleExcelMenuClose = () => {
+    setExcelMenuAnchor(null);
+  };
+
+  const handleExportExcel = (exportAll: boolean) => {
+    handleExcelMenuClose();
+    const dataToExport = exportAll ? rows : sorted;
+    if (!dataToExport || dataToExport.length === 0) return;
+
+    const formattedData = dataToExport.map((row) => {
+      const rowObj: Record<string, any> = {};
+
+      columns.forEach((col) => {
+        const keyStr = String(col.key);
+        if (keyStr === 'plano' || keyStr === 'acciones' || keyStr === 'actions') return;
+
+        if (keyStr === 'coordenadas') {
+          const x = (row as any).coordenadaX || '';
+          const y = (row as any).coordenadaY || '';
+          rowObj['GEOS (Lat, Lng)'] = (x || y) ? `${y}, ${x}` : '';
+          return;
+        }
+
+        if (keyStr === 'rd') {
+          const cleanPoblacion = ((row as any).poblacion || '').replace(/\s*municipio\s+de\s+.*$/i, '').trim();
+          const cleanRd = (row.rd || '').replace(/\s*municipio\s+de\s+.*$/i, '').trim();
+          const poblacion = cleanPoblacion || cleanRd;
+          const nombre = ((row as any).nombreSolicitante || '').trim();
+          const parts = [poblacion, nombre].filter(Boolean).join(' ');
+          rowObj[col.label] = (parts || cleanRd || row.rd || '').toUpperCase();
+          return;
+        }
+
+        if (keyStr === 'estatus') {
+          const estatusLabels: Record<string, string> = {
+            PENDIENTE: 'ASIGNAR',
+            ASIGNADA: 'PROCESO',
+            TERMINADA: 'TERMINADA',
+            CAPITALIZADA: 'CAPITALIZADA',
+            CANCELADA: 'CANCELADA',
+          };
+          rowObj[col.label] = estatusLabels[row.estatus] || row.estatus || '';
+          return;
+        }
+
+        if (keyStr === 'diasParaVencerse') {
+          if (row.estatus === 'CAPITALIZADA' || row.estatus === 'TERMINADA' || row.estatus === 'CANCELADA') {
+            rowObj[col.label] = '-';
+          } else {
+            rowObj[col.label] = typeof row.diasParaVencerse === 'number' ? row.diasParaVencerse : '';
+          }
+          return;
+        }
+
+        if (keyStr === 'dias') {
+          rowObj[col.label] = typeof row.dias === 'number' ? row.dias : (row.diasSinCapitalizar ?? '');
+          return;
+        }
+
+        let val: any = row[col.key];
+        if (val === undefined || val === null) {
+          val = '';
+        }
+        rowObj[col.label] = val;
+      });
+
+      // Additional useful domain fields if not already exported
+      if ('solicitudPo' in row) {
+        if (!('Contrato' in rowObj)) rowObj['Contrato'] = (row as any).contrato || '';
+        if (!('Contratista' in rowObj)) rowObj['Contratista'] = (row as any).contratista || '';
+        if (!('Fecha de Asignación' in rowObj) && !('Fecha de Inicio' in rowObj)) {
+          rowObj['Fecha Asignación'] = (row as any).fechaAsignacion || '';
+        }
+        if (!('Fecha Término en Campo' in rowObj)) {
+          rowObj['Fecha Término en Campo'] = (row as any).fechaTerminoCampo || '';
+        }
+        if (!('Fecha Fin Construcción' in rowObj) && !('Fecha de Término' in rowObj)) {
+          rowObj['Fecha Fin Construcción'] = (row as any).fechaFinConstruccion || (row as any).fechaTermino || '';
+        }
+        if (!('Fecha Capitalización' in rowObj) && !('Fecha de Capitalización' in rowObj)) {
+          rowObj['Fecha Capitalización'] = (row as any).fechaCapitalizacion || '';
+        }
+        if (!('Número de Oficio' in rowObj)) {
+          const padding = (row as any).oficioConsecutivo ? String((row as any).oficioConsecutivo).padStart(4, '0') : '';
+          const defaultOficio = padding ? `CONS. ZONA -${padding}/${(row as any).anio || '2026'}` : '';
+          rowObj['Número de Oficio'] = (row as any).numeroOficio || defaultOficio || (row as any).oficio || '';
+        }
+        if (!('Zona' in rowObj)) rowObj['Zona'] = (row as any).zona || '';
+        if (!('Municipio' in rowObj)) rowObj['Municipio'] = (row as any).municipio || '';
+        if (!('Población' in rowObj)) rowObj['Población'] = (row as any).poblacion || '';
+      }
+
+      return rowObj;
+    });
+
+    const ws = XLSX.utils.json_to_sheet(formattedData);
+
+    // Auto-fit column widths
+    const colWidths = Object.keys(formattedData[0] || {}).map((key) => {
+      const maxLen = Math.max(
+        key.length,
+        ...formattedData.slice(0, 100).map((r) => String(r[key] || '').length)
+      );
+      return { wch: Math.min(Math.max(maxLen + 3, 10), 60) };
+    });
+    ws['!cols'] = colWidths;
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Obras');
+
+    const filterSuffix = exportAll ? 'todas' : 'filtradas';
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const fileName = `${exportFileName || 'reporte_obras'}_${filterSuffix}_${dateStr}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+  };
 
   // Auto-scroll table container to bottom on load if autoScrollToBottom is true
   useEffect(() => {
@@ -334,23 +466,48 @@ export default function ReusableTable<T extends Record<string, any>>({
             alignItems: { xs: 'stretch', md: 'center' },
           }}
         >
-          {searchable && (
-            <Box sx={{ flex: '1 1 200px' }}>
-              <TextField
-                size="small"
-                fullWidth
-                placeholder="Buscar registros..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon fontSize="small" sx={{ color: 'var(--color-text-light)' }} />
-                    </InputAdornment>
-                  ),
-                }}
-                sx={{ maxWidth: { xs: '100%', md: 260 } }}
-              />
+          {(searchable || showExportExcel) && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap' }}>
+              {searchable && (
+                <TextField
+                  size="small"
+                  placeholder="Buscar registros..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon fontSize="small" sx={{ color: 'var(--color-text-light)' }} />
+                      </InputAdornment>
+                    ),
+                  }}
+                  sx={{ width: { xs: '100%', sm: 260 } }}
+                />
+              )}
+              {showExportExcel && (
+                <Tooltip title="Exportar reporte a Excel (.xlsx)" arrow>
+                  <IconButton
+                    aria-label="Exportar reporte en Excel"
+                    onClick={handleExcelMenuOpen}
+                    sx={{
+                      backgroundColor: '#107c41',
+                      color: '#ffffff',
+                      borderRadius: '8px',
+                      width: 38,
+                      height: 38,
+                      flexShrink: 0,
+                      border: '1px solid #0e6b38',
+                      boxShadow: '0 1px 2px rgba(16, 124, 65, 0.2)',
+                      '&:hover': {
+                        backgroundColor: '#0d6535',
+                        boxShadow: '0 2px 5px rgba(16, 124, 65, 0.35)',
+                      },
+                    }}
+                  >
+                    <FileDownloadIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
             </Box>
           )}
 
@@ -685,6 +842,71 @@ export default function ReusableTable<T extends Record<string, any>>({
             )}
           </Box>
         </Box>
+      )}
+
+      {/* 📥 Menú de Exportación a Excel */}
+      {showExportExcel && (
+        <Menu
+          anchorEl={excelMenuAnchor}
+          open={Boolean(excelMenuAnchor)}
+          onClose={handleExcelMenuClose}
+          anchorOrigin={{
+            vertical: 'bottom',
+            horizontal: 'left',
+          }}
+          transformOrigin={{
+            vertical: 'top',
+            horizontal: 'left',
+          }}
+          PaperProps={{
+            sx: {
+              mt: 0.8,
+              borderRadius: '10px',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
+              border: '1px solid #e2e8f0',
+              minWidth: 280,
+            },
+          }}
+        >
+          <Box sx={{ px: 2, py: 1.2, borderBottom: '1px solid #f1f5f9', backgroundColor: '#f8fafc' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#107c41', display: 'flex', alignItems: 'center', gap: 0.8 }}>
+              <FileDownloadIcon fontSize="small" /> Reporte en Excel (.xlsx)
+            </Typography>
+            <Typography variant="caption" sx={{ color: '#64748b' }}>
+              Descarga los registros en formato de hoja de cálculo
+            </Typography>
+          </Box>
+
+          <MenuItem
+            onClick={() => handleExportExcel(false)}
+            sx={{ py: 1.2, px: 2, '&:hover': { backgroundColor: '#f0fdf4' } }}
+          >
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: '#15803d' }}>
+                📊 Exportar registros filtrados ({sorted.length})
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#64748b', display: 'block' }}>
+                {sorted.length === rows.length
+                  ? 'Actualmente no hay filtros activos (todos los registros)'
+                  : 'Aplica según la búsqueda y filtros activos'}
+              </Typography>
+            </Box>
+          </MenuItem>
+
+          <MenuItem
+            onClick={() => handleExportExcel(true)}
+            sx={{ py: 1.2, px: 2, '&:hover': { backgroundColor: '#f0fdf4' } }}
+          >
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: '#1f2937' }}>
+                📑 Exportar todas las obras ({rows.length})
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#64748b', display: 'block' }}>
+                Catálogo completo sin considerar filtros
+              </Typography>
+            </Box>
+          </MenuItem>
+        </Menu>
       )}
 
       {/* 🚀 Panel Desplegable de Filtros Avanzados */}
