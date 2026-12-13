@@ -19,6 +19,7 @@ async function bootstrap(): Promise<{ server: Handler; nestApp: any }> {
   app.enableCors({
     origin: '*',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Zona-Id'],
     credentials: true,
   });
 

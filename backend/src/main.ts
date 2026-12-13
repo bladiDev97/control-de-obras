@@ -71,8 +71,13 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule);
 
-  // Habilitar CORS para permitir peticiones desde el frontend
-  app.enableCors();
+  // Habilitar CORS para permitir peticiones desde el frontend (incluyendo X-Zona-Id y Authorization)
+  app.enableCors({
+    origin: true,
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Zona-Id'],
+    credentials: true,
+  });
 
   // Servir archivos estáticos de la carpeta uploads
   app.use('/uploads', express.static(join(__dirname, '..', 'uploads')));

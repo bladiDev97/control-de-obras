@@ -1,25 +1,28 @@
 # Contexto actual — Auth
 
-Última actualización: 2026-11-08
+Última actualización: 2026-12-13
 
 ## Estado general
-Completamente operativo y funcional. Expone endpoints de login, registro, perfil y recuperación de contraseña en `AuthController`.
+Implementado end-to-end (backend + frontend) en la rama `zones` (trabajo local). Autenticación JWT obligatoria en toda la API, control de acceso con 2 roles (`SUPER_ADMIN` y `USUARIO_ZONA`), administración interna de usuarios y aislamiento multi-zona mediante `tenantKey` y `@TenantPk()`.
 
 ## Qué está implementado
-- [x] Flujo de autenticación con JWT (`AuthService`, `JwtService`).
-- [x] Hashing seguro de contraseñas con `bcryptjs` (10 rounds).
-- [x] Entidad `UserEntity` y repositorio `UserRepository` con llave cifrada.
-- [x] Validaciones de DTOs (`LoginDto`, `RegisterDto`, `UpdateUserDto`).
-- [x] Guards JWT integrados en rutas protegidas del sistema.
+- [x] Roles `SUPER_ADMIN` y `USUARIO_ZONA` en `UserRole` (`backend/src/auth/domain/enums/user-role.enum.ts`).
+- [x] `UserEntity` y `UserRepository` con almacenamiento en partición `pk: 'auth#users'`, `sk: 'user#<email>'` para listado sin `Scan`.
+- [x] `JwtAuthGuard`, `RolesGuard`, `@Public()`, `@Roles()` y `@TenantPk()` aplicados a `ObraController`, `ContratoController`, `PersonalController`, `ConfigController`, `AreaController`, `ZonasController` y `AuthController`.
+- [x] Re-exportación de `ZonasModule` desde `@Global() AuthModule` (`backend/src/auth/auth.module.ts`) para que `JwtAuthGuard` resuelva `ZonasService` en todos los módulos de dominio (`ContratosModule`, `ObrasModule`, `PersonalModule`, etc.).
+- [x] Bootstrap automático en `AuthService.onModuleInit()`: asegura Zona Pátzcuaro (vinculada al `tenantKey` histórico) y crea un `SUPER_ADMIN` inicial (`ADMIN_EMAIL` / `ADMIN_PASSWORD`, por defecto `admin@cfe.gob.mx` / `Admin123!`) si no existe.
+- [x] Endpoints administrativos `/auth/me`, `GET/POST/PUT/DELETE /auth/users` protegidos para `SUPER_ADMIN` (sin registro público).
+- [x] Frontend: `AuthContext`, `ProtectedRoute`, `LoginPage`, `UsuariosPage`, selector de zona en `MainLayout` (para `SUPER_ADMIN`) y manejo de header `X-Zona-Id` + `401` en `src/services/api.ts`.
+- [x] Pruebas unitarias en `backend/src/auth/domain/services/auth.service.spec.ts` (6/6 passing) y verificación local contra DynamoDB Local (login `USUARIO_ZONA` y `SUPER_ADMIN`, 255 obras de Zona Pátzcuaro, bloqueo `403` en `/auth/users` para `USUARIO_ZONA`).
 
 ## Qué falta implementar
-- [ ] Pruebas unitarias en `auth.service.spec.ts`.
-- [ ] Implementación de Refresh Tokens para rotación segura de sesiones.
-- [ ] Decoradores RBAC granulares basados en roles/permisos específicos por acción en obras.
+- [ ] Pruebas end-to-end en entorno local con creación de Zona Morelia, creación de `USUARIO_ZONA` para Morelia y verificación de aislamiento de obras y consecutivos entre zonas.
+- [ ] Refresh Tokens o renovación silenciosa antes de expirar las 12h del JWT.
+- [ ] Opción de cambio de propia contraseña desde el menú de perfil.
 
 ## Decisiones pendientes
-- Evaluar la implementación de autenticación multifactor (MFA) para usuarios administradores.
+- Definir si antes de hacer merge a `main` se configurarán variables `ADMIN_EMAIL` y `ADMIN_PASSWORD` / `JWT_SECRET` definitivas en `serverless.yml` o SSM.
 
 ## Notas para la próxima sesión
-- El `CryptoService.encryptEmail` es el punto de entrada para toda búsqueda de usuario por email; cualquier cambio en su algoritmo requiere migración de llaves en DynamoDB.
-
+- Todo el desarrollo está en la rama `zones` sin desplegar a AWS.
+- Al arrancar el backend localmente con DynamoDB Local en `http://localhost:8000`, se crean automáticamente Zona Pátzcuaro y el usuario `SUPER_ADMIN` inicial si aún no existen.
