@@ -1,5 +1,5 @@
 import { Entity, Attribute, INDEX_TYPE } from '@typedorm/common';
-import { ISmtpConfig } from '../../domain/ientities/i-config.interface';
+import { ISmtpConfig, ITelegramRecipient } from '../../domain/ientities/i-config.interface';
 import { GenericEntity } from 'src/shared/infrastructure/entities/generic.entity';
 
 @Entity({
@@ -33,8 +33,32 @@ export class ConfigEntity extends GenericEntity implements ISmtpConfig {
   from?: string;
 
   @Attribute()
+  telegramBotToken?: string;
+
+  @Attribute()
+  telegramRecipients?: ITelegramRecipient[];
+
+  @Attribute()
+  telegramHourMorning?: string;
+
+  @Attribute()
+  telegramHourAfternoon?: string;
+
+  @Attribute()
+  lastAlertMorningSentDate?: string;
+
+  @Attribute()
+  lastAlertAfternoonSentDate?: string;
+
+  @Attribute()
   whatsappPhone?: string;
 
   @Attribute()
   whatsappApiKey?: string;
+
+  @Attribute()
+  whatsappHourMorning?: string;
+
+  @Attribute()
+  whatsappHourAfternoon?: string;
 }

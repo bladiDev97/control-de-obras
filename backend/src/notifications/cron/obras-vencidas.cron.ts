@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { ObraService } from '../../obras/domain/services/obra.service';
-import { WhatsappService } from '../services/whatsapp.service';
+import { TelegramService, ObraPorVencerItem } from '../services/telegram.service';
 import { ConfigService } from '../../shared/domain/services/config.service';
+import { ZonasService } from '../../zonas/domain/services/zonas.service';
 import { IObra } from '../../obras/domain/ientities/i-obra.interface';
+import { LEGACY_DEFAULT_TENANT_KEY } from 'src/auth/domain/enums/user-role.enum';
 
 @Injectable()
 export class ObrasVencidasCron {
@@ -11,8 +13,9 @@ export class ObrasVencidasCron {
 
   constructor(
     private readonly obraService: ObraService,
-    private readonly whatsappService: WhatsappService,
+    private readonly telegramService: TelegramService,
     private readonly configService: ConfigService,
+    private readonly zonasService: ZonasService,
   ) {}
 
   // Helper to parse dates locally and avoid UTC shifting (same as frontend)
@@ -82,74 +85,106 @@ export class ObrasVencidasCron {
     }
   }
 
-  // Se ejecuta dinámicamente según la hora/minuto guardada desde la interfaz (revisa cada 15 min)
+  // Se ejecuta dinámicamente según la hora/minuto guardada por zona (revisa cada 15 min)
   @Cron('*/15 * * * *', { timeZone: 'America/Mexico_City' })
   public async handleCron() {
-    const pk = 'bladi.PigeonSave@gmail.com';
-    
+    let zonaTargets: Array<{ pk: string; nombre?: string }> = [
+      { pk: LEGACY_DEFAULT_TENANT_KEY, nombre: 'Pátzcuaro' },
+    ];
     try {
-      const config = await this.configService.getRawSmtp(pk);
-      if (!config) return;
-
-      const nowMX = new Date();
-      const currentHourNum = nowMX.getHours();
-      const currentMinNum = nowMX.getMinutes();
-      const currentTotalMin = currentHourNum * 60 + currentMinNum;
-      const todayStr = `${nowMX.getFullYear()}-${String(nowMX.getMonth() + 1).padStart(2, '0')}-${String(nowMX.getDate()).padStart(2, '0')}`;
-
-      const [mHourStr, mMinStr] = (config.whatsappHourMorning || '09:00').split(':');
-      const morningTotalMin = parseInt(mHourStr, 10) * 60 + parseInt(mMinStr || '0', 10);
-
-      const [aHourStr, aMinStr] = (config.whatsappHourAfternoon || '18:00').split(':');
-      const afternoonTotalMin = parseInt(aHourStr, 10) * 60 + parseInt(aMinStr || '0', 10);
-
-      const mDiff = currentTotalMin - morningTotalMin;
-      const aDiff = currentTotalMin - afternoonTotalMin;
-
-      // Only trigger ON or AFTER the target time, never before!
-      const isMorningSlot = mDiff >= 0 && mDiff < 15;
-      const isAfternoonSlot = aDiff >= 0 && aDiff < 15;
-
-      let shouldSend = false;
-      let updateData: any = {};
-
-      if (isMorningSlot && config.lastAlertMorningSentDate !== todayStr) {
-        shouldSend = true;
-        updateData.lastAlertMorningSentDate = todayStr;
-      } else if (isAfternoonSlot && config.lastAlertAfternoonSentDate !== todayStr) {
-        shouldSend = true;
-        updateData.lastAlertAfternoonSentDate = todayStr;
+      const zonas = await this.zonasService.findAll();
+      if (zonas && zonas.length > 0) {
+        const seen = new Set<string>();
+        const mapped: Array<{ pk: string; nombre?: string }> = [];
+        for (const z of zonas) {
+          if (z.tenantKey && !seen.has(z.tenantKey)) {
+            seen.add(z.tenantKey);
+            mapped.push({ pk: z.tenantKey, nombre: z.zona });
+          }
+        }
+        if (mapped.length > 0) zonaTargets = mapped;
       }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`No se pudieron listar zonas para cron, usando default: ${msg}`);
+    }
 
-      if (shouldSend) {
-        this.logger.log(`[Dynamic Cron] Executing alert check at ${currentHourNum}:${currentMinNum} for date ${todayStr}...`);
-        await this.runAlertCheckManual(pk);
-        await this.configService.saveSmtp(pk, updateData);
+    for (const target of zonaTargets) {
+      const { pk, nombre } = target;
+      try {
+        const config = await this.configService.getRawSmtp(pk);
+        if (!config) continue;
+
+        const nowMX = new Date();
+        const currentHourNum = nowMX.getHours();
+        const currentMinNum = nowMX.getMinutes();
+        const currentTotalMin = currentHourNum * 60 + currentMinNum;
+        const todayStr = `${nowMX.getFullYear()}-${String(nowMX.getMonth() + 1).padStart(2, '0')}-${String(nowMX.getDate()).padStart(2, '0')}`;
+
+        const hourMorning = config.telegramHourMorning || config.whatsappHourMorning || '09:00';
+        const hourAfternoon = config.telegramHourAfternoon || config.whatsappHourAfternoon || '18:00';
+
+        const [mHourStr, mMinStr] = hourMorning.split(':');
+        const morningTotalMin = parseInt(mHourStr, 10) * 60 + parseInt(mMinStr || '0', 10);
+
+        const [aHourStr, aMinStr] = hourAfternoon.split(':');
+        const afternoonTotalMin = parseInt(aHourStr, 10) * 60 + parseInt(aMinStr || '0', 10);
+
+        const mDiff = currentTotalMin - morningTotalMin;
+        const aDiff = currentTotalMin - afternoonTotalMin;
+
+        // Only trigger ON or AFTER the target time, never before!
+        const isMorningSlot = mDiff >= 0 && mDiff < 15;
+        const isAfternoonSlot = aDiff >= 0 && aDiff < 15;
+
+        let shouldSend = false;
+        const updateData: { lastAlertMorningSentDate?: string; lastAlertAfternoonSentDate?: string } = {};
+
+        if (isMorningSlot && config.lastAlertMorningSentDate !== todayStr) {
+          shouldSend = true;
+          updateData.lastAlertMorningSentDate = todayStr;
+        } else if (isAfternoonSlot && config.lastAlertAfternoonSentDate !== todayStr) {
+          shouldSend = true;
+          updateData.lastAlertAfternoonSentDate = todayStr;
+        }
+
+        if (shouldSend) {
+          this.logger.log(`[Dynamic Cron][${pk}] Executing Telegram alert check at ${currentHourNum}:${currentMinNum} for date ${todayStr}...`);
+          await this.runAlertCheckManual(pk, nombre);
+          await this.configService.saveSmtp(pk, updateData);
+        }
+      } catch (error: unknown) {
+        const msg = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Error in ObrasVencidasCron [${pk}]: ${msg}`);
       }
-    } catch (error: any) {
-      this.logger.error(`Error in ObrasVencidasCron: ${error.message}`);
     }
   }
 
   // Método público ejecutable tanto por Cron como de forma manual desde el panel
-  public async runAlertCheckManual(pk: string): Promise<number> {
-    let sentCount = 0;
+  public async runAlertCheckManual(pk: string, zonaNombre?: string): Promise<number> {
     const obras = await this.obraService.getAll(pk);
-    const activas = obras.filter(o => 
-      o.estatus !== 'CAPITALIZADA' && 
-      o.estatus !== 'TERMINADA' && 
-      (o.estatus as string) !== 'CANCELADA'
+    const activas = obras.filter(
+      (o) =>
+        o.estatus !== 'CAPITALIZADA' &&
+        o.estatus !== 'TERMINADA' &&
+        (o.estatus as string) !== 'CANCELADA',
     );
 
+    const porVencer: ObraPorVencerItem[] = [];
     for (const obra of activas) {
       const diasParaVencerse = this.calculateDiasParaVencerse(obra);
-
       if (diasParaVencerse >= 0 && diasParaVencerse <= 2) {
-        this.logger.log(`Obra ${obra.obra} (AT: ${obra.at}) has ${diasParaVencerse} days remaining. Sending notification.`);
-        await this.whatsappService.sendObraVencidaNotification(obra as any, diasParaVencerse);
-        sentCount++;
+        porVencer.push({ obra, diasParaVencerse });
       }
     }
-    return sentCount;
+
+    if (porVencer.length > 0) {
+      this.logger.log(
+        `[${pk}] ${porVencer.length} obras por vencer detectadas. Enviando alerta consolidada por Telegram.`,
+      );
+      await this.telegramService.sendObrasVencidasSummary(porVencer, pk, zonaNombre);
+    }
+
+    return porVencer.length;
   }
 }

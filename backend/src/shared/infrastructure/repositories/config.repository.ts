@@ -51,6 +51,7 @@ export class ConfigRepository extends TypeDORMRepository<ConfigEntity> {
         if (config.user) config.user = decryptField(config.user);
         if (config.pass) config.pass = decryptField(config.pass);
         if (config.from) config.from = decryptField(config.from);
+        if (config.telegramBotToken) config.telegramBotToken = decryptField(config.telegramBotToken);
       }
       return config;
     } catch (err) {
@@ -59,22 +60,24 @@ export class ConfigRepository extends TypeDORMRepository<ConfigEntity> {
     }
   }
 
-  public async saveSmtpConfig(pk: string, data: ISmtpConfig): Promise<ConfigEntity> {
-    data.pk = pk;
-    data.sk = 'config#smtp';
-    data.isDelete = false;
-
-    // Encrypt sensitive fields
-    if (data.user) data.user = encryptField(data.user);
-    if (data.pass) data.pass = encryptField(data.pass);
-    if (data.from) data.from = encryptField(data.from);
-
+  public async saveSmtpConfig(pk: string, data: Partial<ISmtpConfig>): Promise<ConfigEntity> {
     const existing = await this.getSmtpConfig(pk);
+    const mergedData: ISmtpConfig = existing
+      ? { ...existing, ...data, pk, sk: 'config#smtp', isDelete: false }
+      : { ...data, pk, sk: 'config#smtp', isDelete: false };
+
+    // Encrypt sensitive fields after merge so untouched secrets remain encrypted
+    if (mergedData.user) mergedData.user = encryptField(mergedData.user);
+    if (mergedData.pass) mergedData.pass = encryptField(mergedData.pass);
+    if (mergedData.from) mergedData.from = encryptField(mergedData.from);
+    if (mergedData.telegramBotToken) {
+      mergedData.telegramBotToken = encryptField(mergedData.telegramBotToken);
+    }
+
     if (existing) {
-      const mergedData = { ...existing, ...data };
       return await super.updateItem(mergedData as ConfigEntity);
     } else {
-      return await super.createItem(data as ConfigEntity);
+      return await super.createItem(mergedData as ConfigEntity);
     }
   }
 }
