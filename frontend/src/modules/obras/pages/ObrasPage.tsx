@@ -41,7 +41,9 @@ const formatDateForInput = (val?: string): string => {
 const getPlanoUrl = (url?: string) => {
   if (!url) return '#';
   const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/+$/, '');
-  return `${apiBase}/obras/plano-view?url=${encodeURIComponent(url)}`;
+  const token = localStorage.getItem('token');
+  const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
+  return `${apiBase}/obras/plano-view?url=${encodeURIComponent(url)}${tokenParam}`;
 };
 
 export default function ObrasPage() {

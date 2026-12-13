@@ -1,26 +1,24 @@
-import axios from 'axios';
+import { api } from '../../../services/api';
 import { Zona } from '../types/zona.types';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 export const zonasService = {
   async getAll(): Promise<Zona[]> {
-    const response = await axios.get(`${API_URL}/zonas`);
+    const response = await api.get<Zona[]>('/zonas');
     return response.data;
   },
 
   async create(data: Zona): Promise<Zona> {
-    const response = await axios.post(`${API_URL}/zonas`, data);
+    const response = await api.post<Zona>('/zonas', data);
     return response.data;
   },
 
   async update(id: string, data: Zona): Promise<Zona> {
-    const response = await axios.put(`${API_URL}/zonas/${id}`, data);
+    const response = await api.put<Zona>(`/zonas/${encodeURIComponent(id)}`, data);
     return response.data;
   },
 
   async delete(id: string): Promise<boolean> {
-    const response = await axios.delete(`${API_URL}/zonas/${id}`);
+    const response = await api.delete<boolean>(`/zonas/${encodeURIComponent(id)}`);
     return response.data;
-  }
+  },
 };
