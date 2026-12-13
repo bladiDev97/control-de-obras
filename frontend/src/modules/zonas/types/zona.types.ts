@@ -10,4 +10,5 @@ export interface Zona {
   codigoPostal: string;
   telefono: string;
   numeroExtension: string;
+  tenantKey?: string;
 }

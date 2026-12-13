@@ -11,8 +11,13 @@ import {
   IconButton,
   Box,
   Avatar,
+  Select,
+  MenuItem,
+  Chip,
+  Menu,
+  Divider,
 } from '@mui/material';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import MenuIcon from '@mui/icons-material/Menu';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import BookIcon from '@mui/icons-material/Book';
@@ -22,10 +27,14 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import AssignmentIndIcon from '@mui/icons-material/AssignmentInd';
 import SettingsIcon from '@mui/icons-material/Settings';
+import PeopleIcon from '@mui/icons-material/People';
+import LocationOnIcon from '@mui/icons-material/LocationOn';
+import LogoutIcon from '@mui/icons-material/Logout';
+import { useAuth } from '../modules/auth/context/AuthContext';
 
 const drawerWidth = 280;
 
-const menuItems = [
+const baseMenuItems = [
   { label: 'Obras', path: '/obras', icon: <AssignmentIcon /> },
   { label: 'Bitácoras', path: '/bitacoras', icon: <BookIcon /> },
   { label: 'Capitalización', path: '/capitalizacion', icon: <AttachMoneyIcon /> },
@@ -38,7 +47,21 @@ const menuItems = [
 
 export default function MainLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, isSuperAdmin, zonas, activeZonaId, activeZona, selectZona, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [userMenuAnchor, setUserMenuAnchor] = useState<null | HTMLElement>(null);
+
+  const menuItems = isSuperAdmin
+    ? [...baseMenuItems, { label: 'Usuarios y Roles', path: '/usuarios', icon: <PeopleIcon /> }]
+    : baseMenuItems;
+
+  const initials = (user?.nombre || user?.email || 'US')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
 
   const handleToggleDrawer = (open: boolean) => (event: React.KeyboardEvent | React.MouseEvent) => {
     if (
@@ -50,11 +73,17 @@ export default function MainLayout() {
     setDrawerOpen(open);
   };
 
+  const handleLogout = () => {
+    setUserMenuAnchor(null);
+    logout();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <div className="app-container">
       {/* Header */}
       <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
-        <Toolbar sx={{ display: 'flex', justifyContent: 'space-between' }}>
+        <Toolbar sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <IconButton
               color="inherit"
@@ -69,10 +98,101 @@ export default function MainLayout() {
               ⚡ Control de Obras
             </Typography>
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <Avatar sx={{ bgcolor: '#ffffff', color: 'var(--verde-cfe)', width: 32, height: 32, fontSize: '0.85rem', fontWeight: 'bold' }}>
-              BL
-            </Avatar>
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 } }}>
+            {/* Selector de Zona para SUPER_ADMIN o Chip fijo para USUARIO_ZONA */}
+            {isSuperAdmin && zonas.length > 0 ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <LocationOnIcon sx={{ color: '#ffffff', fontSize: 18, display: { xs: 'none', sm: 'block' } }} />
+                <Select
+                  size="small"
+                  value={activeZonaId || ''}
+                  onChange={(e) => selectZona(String(e.target.value))}
+                  sx={{
+                    color: '#ffffff',
+                    bgcolor: 'rgba(255,255,255,0.16)',
+                    borderRadius: '8px',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    height: 34,
+                    minWidth: { xs: 130, sm: 175 },
+                    '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.35)' },
+                    '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#ffffff' },
+                    '& .MuiSvgIcon-root': { color: '#ffffff' },
+                  }}
+                >
+                  {zonas.map((z) => {
+                    const zId = z.id || z.sk?.replace(/^zona#/, '') || '';
+                    return (
+                      <MenuItem key={zId} value={zId}>
+                        {z.zona}
+                      </MenuItem>
+                    );
+                  })}
+                </Select>
+              </Box>
+            ) : (
+              <Chip
+                icon={<LocationOnIcon sx={{ color: '#ffffff !important', fontSize: 16 }} />}
+                label={activeZona?.zona || user?.zonaNombre || 'Zona'}
+                size="small"
+                sx={{
+                  bgcolor: 'rgba(255,255,255,0.18)',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  border: '1px solid rgba(255,255,255,0.3)',
+                }}
+              />
+            )}
+
+            <IconButton
+              onClick={(e) => setUserMenuAnchor(e.currentTarget)}
+              sx={{ p: 0.25 }}
+              aria-label="cuenta de usuario"
+            >
+              <Avatar
+                sx={{
+                  bgcolor: '#ffffff',
+                  color: 'var(--verde-cfe)',
+                  width: 34,
+                  height: 34,
+                  fontSize: '0.85rem',
+                  fontWeight: 'bold',
+                }}
+              >
+                {initials || 'US'}
+              </Avatar>
+            </IconButton>
+
+            <Menu
+              anchorEl={userMenuAnchor}
+              open={Boolean(userMenuAnchor)}
+              onClose={() => setUserMenuAnchor(null)}
+              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+              transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            >
+              <Box sx={{ px: 2, py: 1.2, minWidth: 220 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                  {user?.nombre}
+                </Typography>
+                <Typography variant="caption" sx={{ color: '#64748b', display: 'block' }}>
+                  {user?.email}
+                </Typography>
+                <Chip
+                  size="small"
+                  label={isSuperAdmin ? 'SUPER ADMIN' : `USUARIO ZONA · ${user?.zonaNombre || ''}`}
+                  color={isSuperAdmin ? 'success' : 'primary'}
+                  sx={{ mt: 1, fontWeight: 700, fontSize: '0.68rem' }}
+                />
+              </Box>
+              <Divider />
+              <MenuItem onClick={handleLogout} sx={{ color: '#dc2626', fontWeight: 600 }}>
+                <ListItemIcon sx={{ color: '#dc2626', minWidth: 32 }}>
+                  <LogoutIcon fontSize="small" />
+                </ListItemIcon>
+                Cerrar sesión
+              </MenuItem>
+            </Menu>
           </Box>
         </Toolbar>
       </AppBar>
@@ -99,8 +219,9 @@ export default function MainLayout() {
           </Toolbar>
           <List>
             {menuItems.map((item) => {
-              const isSelected = location.pathname === item.path || 
-                                (item.path === '/obras' && location.pathname === '/');
+              const isSelected =
+                location.pathname === item.path ||
+                (item.path === '/obras' && location.pathname === '/');
               return (
                 <ListItemButton
                   key={item.path}
@@ -125,10 +246,10 @@ export default function MainLayout() {
         </Box>
       </Drawer>
 
-      {/* Main Content Area */}
+      {/* Main Content Area — key={activeZonaId} recarga vistas al cambiar de zona */}
       <main className="main-content" style={{ marginTop: 64, marginLeft: 0, width: '100%' }}>
         <div className="content-body" style={{ maxWidth: '1440px', width: '100%', margin: '0 auto' }}>
-          <Outlet />
+          <Outlet key={activeZonaId || 'default'} />
         </div>
         <footer className="app-footer">
           <div style={{ maxWidth: '1440px', width: '100%', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
@@ -141,7 +262,7 @@ export default function MainLayout() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <span style={{ backgroundColor: 'rgba(255,255,255,0.2)', padding: '3px 10px', borderRadius: '12px', fontSize: '0.70rem', fontWeight: 700 }}>
-                v2.4.0
+                v2.5.0-zones
               </span>
               <span>CFE DISTRIBUCIÓN</span>
             </div>
@@ -151,4 +272,3 @@ export default function MainLayout() {
     </div>
   );
 }
-

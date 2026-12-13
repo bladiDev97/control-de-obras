@@ -43,4 +43,7 @@ export class ZonaEntity extends GenericEntity implements IZona {
 
   @Attribute()
   numeroExtension: string;
+
+  @Attribute()
+  tenantKey?: string;
 }

@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, ForbiddenException } from '@nestjs/common';
 import * as path from 'path';
 import * as fs from 'fs';
 import axios from 'axios';
@@ -757,6 +757,7 @@ export class ObraService {
       `;
 
       await this.mailService.sendMail({
+        pk,
         to: contractorEmails,
         cc: ccEmails,
         subject: `Notificación de Reasignación de Obra ${previousObra.at || ''} / ${previousObra.obra || ''} - PO: ${previousObra.solicitudPo || ''}`,
@@ -1102,6 +1103,7 @@ export class ObraService {
 
       // 6. Send the email synchronously
       const sent = await this.mailService.sendMail({
+        pk,
         to: contractorEmails,
         cc: ccEmails,
         subject: `Asignación de obra ${obra.at}/${obra.obra} Activo: ${obra.activo} y Orden: ${obra.orden}`,
@@ -1244,11 +1246,86 @@ export class ObraService {
     return { solicitudPo, anioSolicitud: extractedYear };
   }
 
-  public async importar(pk: string, rows: any[], type: 'siad-plus' | 'senasol' = 'siad-plus'): Promise<{ count: number }> {
+  private normalizeZonaName(value?: string): string {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/^ZONA\s+/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private extractRowZona(row: Record<string, unknown>): string {
+    const keys = Object.keys(row || {});
+    // En SENASOL existe `nom_zona` ("ZONA PATZCUARO") y `Zona` ("PTZ").
+    // Priorizar `nom_zona` para validar por nombre completo; en SIAD PLUS se usa `Zona` ("PATZCUARO").
+    const nomZonaKey = keys.find((k) => {
+      const lk = k.toLowerCase().trim();
+      return lk === 'nom_zona' || lk === 'nombre zona' || lk === 'nombre_zona';
+    });
+    if (nomZonaKey && String(row[nomZonaKey] ?? '').trim() !== '') {
+      return String(row[nomZonaKey]).trim();
+    }
+
+    const zonaKey = keys.find((k) => k.toLowerCase().trim() === 'zona');
+    if (zonaKey && String(row[zonaKey] ?? '').trim() !== '') {
+      return String(row[zonaKey]).trim();
+    }
+
+    return '';
+  }
+
+  public async importar(
+    pk: string,
+    rows: any[],
+    type: 'siad-plus' | 'senasol' = 'siad-plus',
+    activeZonaNombre?: string,
+  ): Promise<{ count: number; skippedOtherZones: number; ignoredZones: string[] }> {
     let count = 0;
 
+    const expectedZonaNorm = this.normalizeZonaName(activeZonaNombre);
+    let skippedOtherZones = 0;
+    let missingZonaRows = 0;
+    const otherZonesSet = new Set<string>();
+    const validRows: any[] = [];
+
+    if (expectedZonaNorm) {
+      for (const row of rows || []) {
+        const rawRowZona = this.extractRowZona(row);
+        if (!rawRowZona) {
+          missingZonaRows++;
+          continue;
+        }
+        const rowZonaNorm = this.normalizeZonaName(rawRowZona);
+        if (rowZonaNorm !== expectedZonaNorm) {
+          skippedOtherZones++;
+          otherZonesSet.add(rawRowZona);
+          continue;
+        }
+        validRows.push(row);
+      }
+
+      if (validRows.length === 0) {
+        if (skippedOtherZones > 0) {
+          throw new ForbiddenException(
+            `No se importó ningún registro: los ${skippedOtherZones} registros pertenecen a otra(s) zona(s) (${Array.from(otherZonesSet).join(', ')}) y tu zona activa es ${activeZonaNombre}.`,
+          );
+        }
+        if (missingZonaRows > 0) {
+          throw new BadRequestException(
+            `El archivo no contiene la columna de zona requerida (${type === 'senasol' ? 'nom_zona / Zona' : 'Zona'}) para validar que pertenece a ${activeZonaNombre}.`,
+          );
+        }
+      }
+    } else {
+      validRows.push(...(rows || []));
+    }
+
+    const ignoredZones = Array.from(otherZonesSet);
+
     if (type === 'senasol') {
-      for (const row of rows) {
+      for (const row of validRows) {
         try {
           const rawSolicitud =
             row['Solicitud/PO'] ||
@@ -1322,11 +1399,11 @@ export class ObraService {
           this.logger.error('Error importing SENASOL row:', error);
         }
       }
-      return { count };
+      return { count, skippedOtherZones, ignoredZones };
     }
 
     // SIAD PLUS flow
-    for (const row of rows) {
+    for (const row of validRows) {
       try {
         const obraKey = Object.keys(row || {}).find((k) => {
           const lk = k.toLowerCase().trim();
@@ -1528,7 +1605,7 @@ export class ObraService {
       }
     }
     await this.resequenceAndFixConsecutivos(pk);
-    return { count };
+    return { count, skippedOtherZones, ignoredZones };
   }
 
   /** Retrieve the 6 logbooks formats filled with DB details */

@@ -47,6 +47,9 @@ export const Routes = {
     TestSmtp: 'smtp/test',
     TestWhatsapp: 'whatsapp/test',
     TestWhatsappAlert: 'whatsapp/test-alert',
+    TestTelegram: 'telegram/test',
+    TestTelegramAlert: 'telegram/test-alert',
+    DetectTelegramChats: 'telegram/detect-chats',
   },
 
   Areas: {

@@ -12,16 +12,20 @@ import {
   UploadedFile,
   BadRequestException,
   Logger,
+  UseGuards,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiConsumes, ApiBody, ApiParam } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiConsumes, ApiBody, ApiParam } from '@nestjs/swagger';
 import { diskStorage } from 'multer';
 import * as path from 'path';
 import * as fs from 'fs';
 
 // Routes
 import { Routes } from 'src/shared/routes/routes.constants';
+import { JwtAuthGuard } from 'src/auth/application/guards/jwt-auth.guard';
+import { TenantPk } from 'src/shared/application/decorator/tenant-pk.decorator';
+import { GetUser } from 'src/shared/application/decorator/get-user.decorator';
 
 import { memoryStorage } from 'multer';
 
@@ -42,7 +46,9 @@ import { JsonResponse } from 'src/shared/application/model/json-response.class';
 // Multer memory storage configuration for direct buffer upload to S3
 const storage = memoryStorage();
 
+@ApiBearerAuth()
 @ApiTags(Routes.Obras.ApiTags)
+@UseGuards(JwtAuthGuard)
 @Controller(Routes.Obras.Controller)
 export class ObraController {
   private readonly logger = new Logger(ObraController.name);
@@ -170,8 +176,7 @@ export class ObraController {
 
   /** List works to capitalize (Must be defined BEFORE detail :id route) */
   @Get('capitalizar')
-  public async getCapitalizar(@Res() response: Response): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com'; // Shared base email pk from session context placeholder
+  public async getCapitalizar(@Res() response: Response, @TenantPk() pk: string): Promise<any> {
     const result = await this.obraService.getCapitalizar(pk);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -183,8 +188,7 @@ export class ObraController {
 
   /** List all Obras */
   @Get(Routes.Obras.GetAll)
-  public async getAll(@Res() response: Response): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com'; // Shared base email pk from session context placeholder
+  public async getAll(@Res() response: Response, @TenantPk() pk: string): Promise<any> {
     const result = await this.obraService.getAll(pk);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -196,8 +200,11 @@ export class ObraController {
 
   /** Create an Obra */
   @Post(Routes.Obras.Create)
-  public async create(@Res() response: Response, @Body() dto: ObrasCreateDto): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async create(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Body() dto: ObrasCreateDto,
+  ): Promise<any> {
     const result = await this.obraService.create(pk, dto);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -210,8 +217,12 @@ export class ObraController {
   /** Retrieve dynamic logbooks (bitacoras) for an Obra */
   @Get([Routes.Obras.Bitacoras, ':id/:year/bitacoras'])
   @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })
-  public async getBitacoras(@Res() response: Response, @Param('id') id: string, @Param('year') year?: string): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async getBitacoras(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Param('id') id: string,
+    @Param('year') year?: string,
+  ): Promise<any> {
     const resolvedId = year ? (id + '/' + year) : id;
     const result = await this.obraService.getBitacoras(pk, resolvedId);
     const jsonResponse = new JsonResponse({
@@ -225,8 +236,12 @@ export class ObraController {
   /** Retrieve Oficio de Asignación metadata with consecutive number generation */
   @Get([Routes.Obras.Oficio, ':id/:year/oficio'])
   @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })
-  public async getOficio(@Res() response: Response, @Param('id') id: string, @Param('year') year?: string): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async getOficio(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Param('id') id: string,
+    @Param('year') year?: string,
+  ): Promise<any> {
     const resolvedId = year ? (id + '/' + year) : id;
     const result = await this.obraService.getOficioAsignacion(pk, resolvedId);
     const jsonResponse = new JsonResponse({
@@ -240,8 +255,12 @@ export class ObraController {
   /** Detail of an Obra */
   @Get([Routes.Obras.GetOne, ':id/:year'])
   @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })
-  public async getOne(@Res() response: Response, @Param('id') id: string, @Param('year') year?: string): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async getOne(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Param('id') id: string,
+    @Param('year') year?: string,
+  ): Promise<any> {
     const resolvedId = year ? (id + '/' + year) : id;
     const result = await this.obraService.getOne(pk, resolvedId);
     const jsonResponse = new JsonResponse({
@@ -257,10 +276,10 @@ export class ObraController {
   @UseInterceptors(FileInterceptor('planoPdf', { storage }))
   public async update(
     @Res({ passthrough: true }) response: Response,
+    @TenantPk() pk: string,
     @Body() dto: ObrasUpdateDto,
     @UploadedFile() planoPdf?: any,
   ): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
     const id = dto.solicitudPo;
     const planoPdfPath = planoPdf ? await this.s3Service.uploadFile(planoPdf) : undefined;
     const result = await this.obraService.update(pk, id, dto, planoPdfPath);
@@ -276,11 +295,11 @@ export class ObraController {
   @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })
   public async terminar(
     @Res({ passthrough: true }) response: Response,
+    @TenantPk() pk: string,
     @Param('id') id: string,
     @Body() dto: ObrasTerminarDto,
     @Param('year') year?: string,
   ): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
     const fechaFin = dto.fechaFinConstruccion || dto.fechaTermino;
     const resolvedId = year ? (id + '/' + year) : id;
     const result = await this.obraService.terminar(pk, resolvedId, dto.fechaTerminoCampo, fechaFin);
@@ -296,10 +315,10 @@ export class ObraController {
   @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })
   public async cancelar(
     @Res({ passthrough: true }) response: Response,
+    @TenantPk() pk: string,
     @Param('id') id: string,
     @Param('year') year?: string,
   ): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
     const resolvedId = year ? (id + '/' + year) : id;
     const result = await this.obraService.cancelar(pk, resolvedId);
     response.status(HttpStatus.OK);
@@ -314,11 +333,11 @@ export class ObraController {
   @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })
   public async asignar(
     @Res() response: Response,
+    @TenantPk() pk: string,
     @Param('id') id: string,
     @Body() body: ObrasAsignarDto,
     @Param('year') year?: string,
   ): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
     const resolvedId = year ? (id + '/' + year) : id;
     const result = await this.obraService.asignar(pk, resolvedId, body);
     const jsonResponse = new JsonResponse({
@@ -330,9 +349,19 @@ export class ObraController {
   }
 
   @Post(Routes.Obras.Importar)
-  public async importar(@Res() response: Response, @Body() dto: ObrasImportDto): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
-    const result = await this.obraService.importar(pk, dto.rows, dto.type || 'siad-plus');
+  public async importar(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @GetUser() user: { activeZonaNombre?: string; zonaNombre?: string },
+    @Body() dto: ObrasImportDto,
+  ): Promise<any> {
+    const activeZonaNombre = user?.activeZonaNombre || user?.zonaNombre || '';
+    const result = await this.obraService.importar(
+      pk,
+      dto.rows,
+      dto.type || 'siad-plus',
+      activeZonaNombre,
+    );
     const jsonResponse = new JsonResponse({
       data: result,
       message: 'Works imported successfully',
@@ -343,8 +372,10 @@ export class ObraController {
 
   /** Audit consecutive numbers per year to detect duplicates or gaps */
   @Get(Routes.Obras.AuditConsecutivos)
-  public async auditConsecutivos(@Res() response: Response): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async auditConsecutivos(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+  ): Promise<any> {
     const result = await this.obraService.auditConsecutivos(pk);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -356,8 +387,10 @@ export class ObraController {
 
   /** Trigger full deduplication and re-sequencing of consecutives under demand */
   @Post(Routes.Obras.ResequenceConsecutivos)
-  public async resequenceConsecutivos(@Res() response: Response): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async resequenceConsecutivos(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+  ): Promise<any> {
     const result = await this.obraService.resequenceAndFixConsecutivos(pk);
     const jsonResponse = new JsonResponse({
       data: { count: result.length, works: result },
@@ -369,8 +402,10 @@ export class ObraController {
 
   /** Directly update all Obra items in DynamoDB database setting rd = Poblacion + NombreSolicitante */
   @Post('fix-database-rd')
-  public async fixDatabaseRd(@Res() response: Response): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async fixDatabaseRd(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+  ): Promise<any> {
     const result = await this.obraService.fixDatabaseRd(pk);
     const jsonResponse = new JsonResponse({
       data: result,

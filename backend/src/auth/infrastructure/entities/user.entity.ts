@@ -1,15 +1,9 @@
 // src/auth/infrastructure/entities/user.entity.ts
-//Dependencies
 import { Entity, Attribute } from '@typedorm/common';
-
-//Enums
 import { GenderEnum } from 'src/shared/application/enum/gender.enum';
-
-//Interfaces
-
-//Entities
 import { GenericEntity } from 'src/shared/infrastructure/entities/generic.entity';
-import { IGenericEntity } from 'src/shared/domain/ientities/i-generic.interface';
+import { IUser } from '../../domain/ientities/i-user.interface';
+import { UserRole } from '../../domain/enums/user-role.enum';
 
 @Entity({
   name: 'User',
@@ -18,32 +12,53 @@ import { IGenericEntity } from 'src/shared/domain/ientities/i-generic.interface'
     sortKey: '{{sk}}',
   },
 })
-export class UserEntity extends GenericEntity implements IGenericEntity {
+export class UserEntity extends GenericEntity implements IUser {
+  @Attribute()
+  email!: string;
+
   @Attribute()
   password!: string;
-  
-  @Attribute()
-  userName: string
-  
-  @Attribute()
-  userPaternalName: string
-  
-  @Attribute()
-  userMaternalName: string
-  
-  @Attribute()
-  userGender: GenderEnum
-  
-  @Attribute()
-  userBirth?: string
-  
-  @Attribute()
-  userLade?: string
-  
-  @Attribute()
-  userPhone?: number
-  
-  @Attribute()
-  userImage?: string
 
+  @Attribute()
+  nombre!: string;
+
+  @Attribute()
+  role!: UserRole;
+
+  @Attribute()
+  zonaId?: string;
+
+  @Attribute()
+  zonaNombre?: string;
+
+  @Attribute()
+  tenantKey?: string;
+
+  @Attribute()
+  activo!: boolean;
+
+  // Legacy optional fields
+  @Attribute()
+  userName?: string;
+
+  @Attribute()
+  userPaternalName?: string;
+
+  @Attribute()
+  userMaternalName?: string;
+
+  @Attribute()
+  userGender?: GenderEnum;
+
+  @Attribute()
+  userBirth?: string;
+
+  @Attribute()
+  userLade?: string;
+
+  @Attribute()
+  userPhone?: number;
+
+  @Attribute()
+  userImage?: string;
 }

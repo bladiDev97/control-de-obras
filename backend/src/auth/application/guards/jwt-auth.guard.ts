@@ -1,0 +1,103 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { JwtService } from '../../domain/services/jwt.service';
+import { UserRepository } from '../../infrastructure/repositories/user.repository';
+import { ZonasService } from 'src/zonas/domain/services/zonas.service';
+import { LEGACY_DEFAULT_TENANT_KEY, UserRole } from '../../domain/enums/user-role.enum';
+
+@Injectable()
+export class JwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly jwtService: JwtService,
+    private readonly userRepository: UserRepository,
+    private readonly zonasService: ZonasService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest();
+    let token = this.jwtService.extractToken(request.headers || {});
+
+    // Fallback query token solo para visor de planos en nueva pestaña (/obras/plano-view)
+    if (!token && request.path?.includes('plano-view') && typeof request.query?.token === 'string') {
+      token = request.query.token;
+    }
+
+    if (!token) {
+      throw new UnauthorizedException('Token de autenticación requerido');
+    }
+
+    const decoded = this.jwtService.verifyAndDecode(token);
+    if (!decoded || !decoded.email) {
+      throw new UnauthorizedException('Token inválido o expirado');
+    }
+
+    const user = await this.userRepository.getUserByEmail(decoded.email);
+    if (!user || user.activo === false) {
+      throw new UnauthorizedException('Usuario inactivo o no autorizado');
+    }
+
+    let activeZonaId = user.zonaId;
+    let activeZonaNombre = user.zonaNombre;
+    let activeTenantPk = user.tenantKey || LEGACY_DEFAULT_TENANT_KEY;
+
+    if (user.role === UserRole.SUPER_ADMIN) {
+      const headerZonaId = request.headers?.['x-zona-id'] || request.query?.zonaId;
+      if (headerZonaId && typeof headerZonaId === 'string' && headerZonaId.trim() !== '') {
+        const resolved = await this.zonasService.resolveTenantByZonaId(headerZonaId);
+        if (resolved) {
+          activeZonaId = resolved.zonaId;
+          activeZonaNombre = resolved.zonaNombre;
+          activeTenantPk = resolved.tenantKey;
+        }
+      } else if (user.zonaId) {
+        const resolved = await this.zonasService.resolveTenantByZonaId(user.zonaId);
+        if (resolved) {
+          activeZonaId = resolved.zonaId;
+          activeZonaNombre = resolved.zonaNombre;
+          activeTenantPk = resolved.tenantKey;
+        }
+      }
+    } else {
+      // USUARIO_ZONA: siempre bloqueado a su propia zona, ignorando cualquier header X-Zona-Id
+      if (user.zonaId) {
+        const resolved = await this.zonasService.resolveTenantByZonaId(user.zonaId);
+        if (resolved) {
+          activeZonaId = resolved.zonaId;
+          activeZonaNombre = resolved.zonaNombre;
+          activeTenantPk = resolved.tenantKey;
+        }
+      }
+    }
+
+    request.tenantPk = activeTenantPk;
+    request.user = {
+      email: user.email,
+      nombre: user.nombre,
+      role: user.role,
+      zonaId: user.zonaId,
+      zonaNombre: user.zonaNombre,
+      tenantKey: user.tenantKey || activeTenantPk,
+      activo: user.activo,
+      activeZonaId,
+      activeZonaNombre,
+      activeTenantPk,
+    };
+
+    return true;
+  }
+}

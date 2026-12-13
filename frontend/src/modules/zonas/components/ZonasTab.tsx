@@ -20,8 +20,10 @@ import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt';
 import ReusableTable, { Column } from '../../../components/Table/ReusableTable';
 import { zonasService } from '../services/zonas.service';
 import { Zona } from '../types/zona.types';
+import { useAuth } from '../../auth/context/AuthContext';
 
 export const ZonasTab: React.FC = () => {
+  const { isSuperAdmin, refreshZonas } = useAuth();
   const [zonasList, setZonasList] = useState<Zona[]>([]);
   const [loading, setLoading] = useState(false);
   const [openModal, setOpenModal] = useState(false);
@@ -84,6 +86,7 @@ export const ZonasTab: React.FC = () => {
       try {
         await zonasService.delete(id);
         await loadZonas();
+        await refreshZonas();
       } catch (err) {
         console.error('Error al eliminar zona:', err);
         alert('No se pudo eliminar el registro.');
@@ -111,53 +114,62 @@ export const ZonasTab: React.FC = () => {
       }
       setOpenModal(false);
       await loadZonas();
+      await refreshZonas();
     } catch (err) {
       console.error('Error al guardar zona:', err);
       alert('Hubo un error al guardar los datos.');
     }
   };
 
-  const columns: Column<Zona>[] = [
+  const baseColumns: Column<Zona>[] = [
     { key: 'zona', label: 'Zona' },
     { key: 'division', label: 'División' },
     { key: 'domicilio', label: 'Domicilio' },
     { key: 'municipio', label: 'Municipio' },
     { key: 'telefono', label: 'Teléfono' },
-    {
-      key: 'acciones' as any,
-      label: 'Acciones',
-      render: (row: any) => {
-        const rowId = row.sk ? row.sk.replace('zona#', '') : row.id;
-        return (
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Tooltip title="Editar">
-              <IconButton color="primary" onClick={() => handleOpenEdit(row)}>
-                <EditIcon />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Eliminar">
-              <IconButton color="error" onClick={() => handleDelete(rowId)}>
-                <DeleteIcon />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        );
-      },
-    },
   ];
+
+  const columns: Column<Zona>[] = isSuperAdmin
+    ? [
+        ...baseColumns,
+        {
+          key: 'acciones' as any,
+          label: 'Acciones',
+          render: (row: any) => {
+            const rowId = row.sk ? row.sk.replace('zona#', '') : row.id;
+            return (
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Tooltip title="Editar">
+                  <IconButton color="primary" onClick={() => handleOpenEdit(row)}>
+                    <EditIcon />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Eliminar">
+                  <IconButton color="error" onClick={() => handleDelete(rowId)}>
+                    <DeleteIcon />
+                  </IconButton>
+                </Tooltip>
+              </Box>
+            );
+          },
+        },
+      ]
+    : baseColumns;
 
   return (
     <Box sx={{ mt: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h6" fontWeight="bold">Directorio de Zonas</Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddLocationAltIcon />}
-          onClick={handleOpenCreate}
-          sx={{ backgroundColor: 'var(--color-primary)', '&:hover': { backgroundColor: 'var(--color-secondary)' } }}
-        >
-          Agregar Zona
-        </Button>
+        {isSuperAdmin && (
+          <Button
+            variant="contained"
+            startIcon={<AddLocationAltIcon />}
+            onClick={handleOpenCreate}
+            sx={{ backgroundColor: 'var(--color-primary)', '&:hover': { backgroundColor: 'var(--color-secondary)' } }}
+          >
+            Agregar Zona
+          </Button>
+        )}
       </Box>
 
       <Card sx={{ borderRadius: '12px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)' }}>
