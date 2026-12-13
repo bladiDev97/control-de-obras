@@ -15,13 +15,43 @@ import {
   Box,
   Grid,
   Divider,
+  Chip,
 } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import ClearIcon from '@mui/icons-material/Clear';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import LocationOnIcon from '@mui/icons-material/LocationOn';
 import * as XLSX from 'xlsx';
 import { obrasService } from '../../obras/services/obras.service';
+import { useAuth } from '../../auth/context/AuthContext';
+
+const normalizeZonaName = (value?: string): string =>
+  String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/^ZONA\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const extractRowZona = (row: Record<string, unknown>): string => {
+  const keys = Object.keys(row || {});
+  const nomZonaKey = keys.find((k) => {
+    const lk = k.toLowerCase().trim();
+    return lk === 'nom_zona' || lk === 'nombre zona' || lk === 'nombre_zona';
+  });
+  if (nomZonaKey && String(row[nomZonaKey] ?? '').trim() !== '') {
+    return String(row[nomZonaKey]).trim();
+  }
+
+  const zonaKey = keys.find((k) => k.toLowerCase().trim() === 'zona');
+  if (zonaKey && String(row[zonaKey] ?? '').trim() !== '') {
+    return String(row[zonaKey]).trim();
+  }
+
+  return '';
+};
 
 const recalculateSheetRange = (ws: any) => {
   const keys = Object.keys(ws || {}).filter(k => /^[A-Z]+\d+$/.test(k));
@@ -58,18 +88,31 @@ const recalculateSheetRange = (ws: any) => {
 };
 
 export default function ExcelImportPage() {
+  const { activeZona, user } = useAuth();
+  const activeZonaNombre = activeZona?.zona || user?.zonaNombre || '';
+
   // SIAD PLUS states
   const [rowsSiad, setRowsSiad] = useState<any[]>([]);
   const [fileNameSiad, setFileNameSiad] = useState<string>('');
   const [importingSiad, setImportingSiad] = useState(false);
-  const [resultSiad, setResultSiad] = useState<{ success: boolean; count?: number; message?: string } | null>(null);
+  const [resultSiad, setResultSiad] = useState<{
+    success: boolean;
+    severity?: 'success' | 'warning' | 'error';
+    count?: number;
+    message?: string;
+  } | null>(null);
   const fileInputSiadRef = useRef<HTMLInputElement>(null);
 
   // SENASOL states
   const [rowsSenasol, setRowsSenasol] = useState<any[]>([]);
   const [fileNameSenasol, setFileNameSenasol] = useState<string>('');
   const [importingSenasol, setImportingSenasol] = useState(false);
-  const [resultSenasol, setResultSenasol] = useState<{ success: boolean; count?: number; message?: string } | null>(null);
+  const [resultSenasol, setResultSenasol] = useState<{
+    success: boolean;
+    severity?: 'success' | 'warning' | 'error';
+    count?: number;
+    message?: string;
+  } | null>(null);
   const fileInputSenasolRef = useRef<HTMLInputElement>(null);
 
   // Shared preview state
@@ -110,9 +153,71 @@ export default function ExcelImportPage() {
           bestData = XLSX.utils.sheet_to_json(ws, type === 'siad-plus' ? { range: 3 } : { range: 1 });
         }
 
+        const filterByActiveZone = (rows: any[], fileType: 'siad-plus' | 'senasol') => {
+          const expectedZonaNorm = normalizeZonaName(activeZonaNombre);
+          if (!expectedZonaNorm) {
+            return { validRows: rows, alert: null as null | { success: boolean; severity: 'warning' | 'error'; message: string } };
+          }
+
+          const validRows: any[] = [];
+          const otherZones = new Set<string>();
+          let skippedOther = 0;
+          let missingZona = 0;
+
+          for (const row of rows) {
+            const rawZona = extractRowZona(row);
+            if (!rawZona) {
+              missingZona++;
+              continue;
+            }
+            if (normalizeZonaName(rawZona) !== expectedZonaNorm) {
+              skippedOther++;
+              otherZones.add(rawZona);
+              continue;
+            }
+            validRows.push(row);
+          }
+
+          if (validRows.length === 0) {
+            if (skippedOther > 0) {
+              return {
+                validRows: [],
+                alert: {
+                  success: false,
+                  severity: 'error' as const,
+                  message: `Archivo bloqueado: los ${skippedOther} registros pertenecen a otra(s) zona(s) (${Array.from(otherZones).join(', ')}) y tu zona activa es ${activeZonaNombre}. No se puede importar información de otras zonas.`,
+                },
+              };
+            }
+            if (missingZona > 0) {
+              return {
+                validRows: [],
+                alert: {
+                  success: false,
+                  severity: 'error' as const,
+                  message: `El archivo no contiene la columna de zona requerida (${fileType === 'senasol' ? 'nom_zona / Zona' : 'Zona'}) para validar que los registros pertenecen a ${activeZonaNombre}.`,
+                },
+              };
+            }
+          }
+
+          if (skippedOther > 0) {
+            return {
+              validRows,
+              alert: {
+                success: false,
+                severity: 'warning' as const,
+                message: `Se descartaron automáticamente ${skippedOther} registro(s) de otra(s) zona(s) (${Array.from(otherZones).join(', ')}). Solo se importarán los ${validRows.length} registros de ${activeZonaNombre}.`,
+              },
+            };
+          }
+
+          return { validRows, alert: null };
+        };
+
         if (type === 'siad-plus') {
           // Filter to strictly include ONLY rows where the "Obra" column starts with "E" or "A"
-          const filteredData = bestData.filter((row: any) => {
+          const filteredByObra = bestData.filter((row: any) => {
             const obraKey = Object.keys(row || {}).find(k => {
               const lk = k.toLowerCase().trim();
               return lk === 'obra' || lk.startsWith('obra');
@@ -122,15 +227,19 @@ export default function ExcelImportPage() {
             return obraVal.startsWith('E') || obraVal.startsWith('A');
           });
 
+          const { validRows, alert } = filterByActiveZone(filteredByObra, 'siad-plus');
+
           setFileNameSiad(file.name);
-          setRowsSiad(filteredData);
-          setResultSiad(null);
-          setPreview({ type: 'SIAD PLUS', rows: filteredData, fileName: file.name });
+          setRowsSiad(validRows);
+          setResultSiad(alert);
+          setPreview(validRows.length > 0 ? { type: 'SIAD PLUS', rows: validRows, fileName: file.name } : null);
         } else {
+          const { validRows, alert } = filterByActiveZone(bestData, 'senasol');
+
           setFileNameSenasol(file.name);
-          setRowsSenasol(bestData);
-          setResultSenasol(null);
-          setPreview({ type: 'SENASOL', rows: bestData, fileName: file.name });
+          setRowsSenasol(validRows);
+          setResultSenasol(alert);
+          setPreview(validRows.length > 0 ? { type: 'SENASOL', rows: validRows, fileName: file.name } : null);
         }
       } catch (err) {
         console.error('Error al procesar el archivo Excel:', err);
@@ -177,25 +286,32 @@ export default function ExcelImportPage() {
 
     try {
       const res = await obrasService.importar(targetRows, type);
-      const successMsg = `¡Importación exitosa! Se procesaron y cargaron ${res.count} registros del archivo ${type.toUpperCase()} en la base de datos.`;
+      const skippedNote =
+        res.skippedOtherZones && res.skippedOtherZones > 0
+          ? ` (se omitieron ${res.skippedOtherZones} registro(s) de otras zonas)`
+          : '';
+      const successMsg = `¡Importación exitosa en ${activeZonaNombre || 'tu zona'}! Se procesaron ${res.count} registros del archivo ${type.toUpperCase()}${skippedNote}.`;
 
       if (type === 'siad-plus') {
-        setResultSiad({ success: true, count: res.count, message: successMsg });
+        setResultSiad({ success: true, severity: 'success', count: res.count, message: successMsg });
         setRowsSiad([]);
         setFileNameSiad('');
       } else {
-        setResultSenasol({ success: true, count: res.count, message: successMsg });
+        setResultSenasol({ success: true, severity: 'success', count: res.count, message: successMsg });
         setRowsSenasol([]);
         setFileNameSenasol('');
       }
       setPreview(null);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Error al importar en el servidor:', err);
-      const errMsg = 'Ocurrió un error al enviar los datos al servidor. Por favor, intente de nuevo.';
+      const axiosErr = err as { response?: { data?: { message?: string } }; message?: string };
+      const errMsg =
+        axiosErr?.response?.data?.message ||
+        'Ocurrió un error al enviar los datos al servidor. Por favor, intente de nuevo.';
       if (type === 'siad-plus') {
-        setResultSiad({ success: false, message: errMsg });
+        setResultSiad({ success: false, severity: 'error', message: errMsg });
       } else {
-        setResultSenasol({ success: false, message: errMsg });
+        setResultSenasol({ success: false, severity: 'error', message: errMsg });
       }
     } finally {
       if (type === 'siad-plus') {
@@ -208,9 +324,20 @@ export default function ExcelImportPage() {
 
   return (
     <div>
-      <h1 className="page-title">
-        <span>⚡ Importación Masiva de Solicitudes (Excel)</span>
-      </h1>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 2 }}>
+        <h1 className="page-title" style={{ marginBottom: 0 }}>
+          <span>⚡ Importación Masiva de Solicitudes (Excel)</span>
+        </h1>
+        {activeZonaNombre && (
+          <Chip
+            icon={<LocationOnIcon />}
+            label={`Filtro activo: Solo Zona ${activeZonaNombre}`}
+            color="success"
+            variant="outlined"
+            sx={{ fontWeight: 700, bgcolor: '#f0fdf4' }}
+          />
+        )}
+      </Box>
 
       <Grid container spacing={3}>
         {/* Column 1: SIAD PLUS */}
@@ -268,7 +395,7 @@ export default function ExcelImportPage() {
 
               {resultSiad && (
                 <Alert
-                  severity={resultSiad.success ? 'success' : 'error'}
+                  severity={resultSiad.severity || (resultSiad.success ? 'success' : 'error')}
                   icon={resultSiad.success ? <CheckCircleOutlineIcon /> : undefined}
                   sx={{ mb: 3, borderRadius: '8px', fontWeight: '500' }}
                 >
@@ -369,7 +496,7 @@ export default function ExcelImportPage() {
 
               {resultSenasol && (
                 <Alert
-                  severity={resultSenasol.success ? 'success' : 'error'}
+                  severity={resultSenasol.severity || (resultSenasol.success ? 'success' : 'error')}
                   icon={resultSenasol.success ? <CheckCircleOutlineIcon /> : undefined}
                   sx={{ mb: 3, borderRadius: '8px', fontWeight: '500' }}
                 >
