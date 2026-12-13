@@ -7,9 +7,10 @@ import {
   Param,
   Res,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import { Response } from 'express';
-import { ApiTags, ApiParam } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiParam } from '@nestjs/swagger';
 
 // Routes
 import { Routes } from 'src/shared/routes/routes.constants';
@@ -21,18 +22,23 @@ import { PersonalService } from '../../domain/services/personal.service';
 import { PersonalCreateDto } from '../dto/personal.create.dto';
 import { PersonalUpdateDto } from '../dto/personal.update.dto';
 
+// Guards & Decorators
+import { JwtAuthGuard } from 'src/auth/application/guards/jwt-auth.guard';
+import { TenantPk } from 'src/shared/application/decorator/tenant-pk.decorator';
+
 // Models / Utils
 import { JsonResponse } from 'src/shared/application/model/json-response.class';
 
+@ApiBearerAuth()
 @ApiTags(Routes.Personal.ApiTags)
+@UseGuards(JwtAuthGuard)
 @Controller(Routes.Personal.Controller)
 export class PersonalController {
   constructor(private readonly personalService: PersonalService) {}
 
   /** List all Personal */
   @Get(Routes.Personal.GetAll)
-  public async getAll(@Res() response: Response): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com'; // Shared base email pk placeholder
+  public async getAll(@Res() response: Response, @TenantPk() pk: string): Promise<any> {
     const result = await this.personalService.getAll(pk);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -45,8 +51,11 @@ export class PersonalController {
   /** Get personal detail */
   @Get(Routes.Personal.GetOne)
   @ApiParam({ name: 'id', required: true, description: 'RPE of the CFE employee' })
-  public async getOne(@Res() response: Response, @Param('id') id: string): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async getOne(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Param('id') id: string,
+  ): Promise<any> {
     const result = await this.personalService.getOne(pk, id);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -58,8 +67,11 @@ export class PersonalController {
 
   /** Create personal record */
   @Post(Routes.Personal.Create)
-  public async create(@Res() response: Response, @Body() dto: PersonalCreateDto): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async create(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Body() dto: PersonalCreateDto,
+  ): Promise<any> {
     const result = await this.personalService.create(pk, dto);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -71,8 +83,11 @@ export class PersonalController {
 
   /** Update personal record */
   @Post(Routes.Personal.Update)
-  public async update(@Res() response: Response, @Body() dto: PersonalUpdateDto): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async update(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Body() dto: PersonalUpdateDto,
+  ): Promise<any> {
     const result = await this.personalService.update(pk, dto);
     const jsonResponse = new JsonResponse({
       data: result,
@@ -85,8 +100,11 @@ export class PersonalController {
   /** Delete personal record */
   @Delete(Routes.Personal.Delete)
   @ApiParam({ name: 'id', required: true, description: 'RPE of the CFE employee to delete' })
-  public async delete(@Res() response: Response, @Param('id') id: string): Promise<any> {
-    const pk = 'bladi.PigeonSave@gmail.com';
+  public async delete(
+    @Res() response: Response,
+    @TenantPk() pk: string,
+    @Param('id') id: string,
+  ): Promise<any> {
     const result = await this.personalService.delete(pk, id);
     const jsonResponse = new JsonResponse({
       data: result,

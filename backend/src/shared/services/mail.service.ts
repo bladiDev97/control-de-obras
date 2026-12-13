@@ -1,38 +1,21 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { EntityManager } from '@typedorm/core';
-import { ConfigEntity } from '../infrastructure/entities/config.entity';
 import { ConfigRepository } from '../infrastructure/repositories/config.repository';
-import { CryptoService } from '../utils/crypto';
+import { LEGACY_DEFAULT_TENANT_KEY } from 'src/auth/domain/enums/user-role.enum';
 import * as path from 'path';
 import * as fs from 'fs';
 
-function isEncrypted(val?: string): boolean {
-  if (!val) return false;
-  const base64Regex = /^[A-Za-z0-9+/=]+$/;
-  if (!base64Regex.test(val)) return false;
-  try {
-    const decrypted = CryptoService.decrypt(val);
-    return /^[\x20-\x7E\s]*$/.test(decrypted);
-  } catch {
-    return false;
-  }
-}
-
-function decryptField(val?: string): string | undefined {
-  if (!val) return val;
-  if (isEncrypted(val)) {
-    return CryptoService.decrypt(val);
-  }
-  return val;
+interface TenantTransporterEntry {
+  transporter: nodemailer.Transporter;
+  from: string;
 }
 
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
-  private transporter: nodemailer.Transporter | null = null;
-  private hasLoadedCustom = false;
-  private customFromAddress: string | null = null;
+  private defaultTransporter: nodemailer.Transporter | null = null;
+  private tenantTransporters = new Map<string, TenantTransporterEntry>();
 
   constructor(
     @Inject('ENTITY_MANAGER')
@@ -49,8 +32,8 @@ export class MailService {
     const pass = process.env.SMTP_PASS;
 
     if (host && user && pass) {
-      this.logger.log(`Initializing SMTP transporter from .env config: ${host}:${port}`);
-      this.transporter = nodemailer.createTransport({
+      this.logger.log(`Initializing default SMTP transporter from .env config: ${host}:${port}`);
+      this.defaultTransporter = nodemailer.createTransport({
         host,
         port,
         secure: port === 465,
@@ -62,13 +45,16 @@ export class MailService {
         },
       });
     } else {
-      this.logger.warn('SMTP credentials not configured in environment. Will load from database dynamically on first mail.');
+      this.logger.warn('SMTP credentials not configured in environment. Will load from database dynamically per zone.');
     }
   }
 
-  public setCustomTransporter(config: { host: string; port: number; user: string; pass: string; from?: string }) {
-    this.logger.log(`Configuring custom database SMTP transporter for: ${config.host}:${config.port}`);
-    this.transporter = nodemailer.createTransport({
+  public setCustomTransporter(
+    config: { host: string; port: number; user: string; pass: string; from?: string },
+    pk: string = LEGACY_DEFAULT_TENANT_KEY,
+  ) {
+    this.logger.log(`Configuring custom database SMTP transporter for tenant [${pk}]: ${config.host}:${config.port}`);
+    const transporter = nodemailer.createTransport({
       host: config.host,
       port: config.port,
       secure: config.port === 465,
@@ -78,33 +64,41 @@ export class MailService {
         pass: config.pass,
       },
     } as any);
-    this.customFromAddress = config.from || config.user;
+    this.tenantTransporters.set(pk, {
+      transporter,
+      from: config.from || config.user,
+    });
   }
 
-  private async loadFromDbIfFirstTime(pk: string) {
-    if (this.hasLoadedCustom) return;
+  private async getTenantTransporter(pk: string): Promise<TenantTransporterEntry | null> {
+    if (this.tenantTransporters.has(pk)) {
+      return this.tenantTransporters.get(pk) || null;
+    }
     try {
       this.logger.log(`Loading SMTP configuration from database for pk: ${pk}...`);
       const config = await this.configRepository.getSmtpConfig(pk);
       if (config && config.host && config.port && config.user && config.pass) {
-        this.logger.log(`Found database SMTP configuration for: ${config.user} (${config.host}:${config.port})`);
-        this.setCustomTransporter({
-          host: config.host,
-          port: Number(config.port),
-          user: config.user,
-          pass: config.pass,
-          from: config.from,
-        });
-      } else {
-        this.logger.warn(`No valid SMTP configuration found in database for pk: ${pk}`);
+        this.setCustomTransporter(
+          {
+            host: config.host,
+            port: Number(config.port),
+            user: config.user,
+            pass: config.pass,
+            from: config.from,
+          },
+          pk,
+        );
+        return this.tenantTransporters.get(pk) || null;
       }
+      this.logger.warn(`No valid SMTP configuration found in database for pk: ${pk}`);
     } catch (err) {
-      this.logger.error('Failed to load database SMTP config on startup check', err);
+      this.logger.error(`Failed to load database SMTP config for pk=${pk}`, err);
     }
-    this.hasLoadedCustom = true;
+    return null;
   }
 
   public async sendMail(options: {
+    pk?: string;
     to: string | string[];
     cc?: string | string[];
     subject: string;
@@ -116,17 +110,16 @@ export class MailService {
       path?: string;
     }>;
   }): Promise<boolean> {
-    // Attempt database config loading
-    const pk = 'bladi.PigeonSave@gmail.com';
-    await this.loadFromDbIfFirstTime(pk);
+    const pk = options.pk || LEGACY_DEFAULT_TENANT_KEY;
+    const tenantEntry = await this.getTenantTransporter(pk);
+    const transporter = tenantEntry?.transporter || this.defaultTransporter;
 
     const to = Array.isArray(options.to) ? options.to.join(', ') : options.to;
     const cc = options.cc ? (Array.isArray(options.cc) ? options.cc.join(', ') : options.cc) : undefined;
-    const from = this.customFromAddress || process.env.SMTP_FROM || 'no-reply@control-de-obras.com';
+    const from = tenantEntry?.from || process.env.SMTP_FROM || 'no-reply@control-de-obras.com';
 
-    this.logger.log(`Sending email: "${options.subject}" to: [${to}] cc: [${cc || 'none'}]`);
+    this.logger.log(`[${pk}] Sending email: "${options.subject}" to: [${to}] cc: [${cc || 'none'}]`);
 
-    // Backup locally for easy inspection
     try {
       const os = require('os');
       const uploadDir = path.join(os.tmpdir(), 'uploads');
@@ -135,12 +128,11 @@ export class MailService {
       }
       const lastMailPath = path.join(uploadDir, 'ultimo-correo.html');
       fs.writeFileSync(lastMailPath, options.html, 'utf8');
-      this.logger.log(`Saved a copy of the outgoing email locally to: ${lastMailPath}`);
     } catch (err) {
       this.logger.error('Error saving a copy of the email locally:', err);
     }
 
-    if (!this.transporter) {
+    if (!transporter) {
       this.logger.error('No mail transporter available. Logging mail output to console:');
       this.logger.log(`--- EMAIL BACKUP ---`);
       this.logger.log(`FROM: ${from}`);
@@ -152,7 +144,7 @@ export class MailService {
     }
 
     try {
-      const info = await this.transporter.sendMail({
+      const info = await transporter.sendMail({
         from,
         to,
         cc,
@@ -163,10 +155,6 @@ export class MailService {
       });
 
       this.logger.log(`Email dispatched successfully: ${info.messageId}`);
-      const previewUrl = nodemailer.getTestMessageUrl(info);
-      if (previewUrl) {
-        this.logger.log(`Ethereal email preview URL: ${previewUrl}`);
-      }
       return true;
     } catch (err) {
       this.logger.error('Error sending email:', err);
