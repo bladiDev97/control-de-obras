@@ -52,17 +52,6 @@ jobs:
           API_URL=$(echo "$DEPLOY_OUTPUT" | grep -o 'https://[^ ]*\.amazonaws\.com[^ ]*' | head -n 1)
           echo "API_URL=$API_URL" >> $GITHUB_OUTPUT
 
-      - name: 🗄️ Poblar Base de Datos AWS DynamoDB Cloud
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION || 'us-east-1' }}
-          DYNAMO_TABLE_NAME: ControlDeObras
-          NODE_ENV: production
-        run: |
-          cd backend
-          npm run seed
-
     outputs:
       api_url: ${{ steps.serverless.outputs.api_url }}
 
