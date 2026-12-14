@@ -116,10 +116,13 @@ export class ObraService {
     return 'PENDIENTE';
   }
 
-  /** List all Obras, auto-assign consecutive numbers to any assigned obras missing them, and calculate diasSinCapitalizar */
+  /** List all Obras and calculate estatus/diasSinCapitalizar in parallel with contracts (no DB writes on read) */
   public async getAll(pk: string): Promise<IObra[]> {
-    const obras = await this.resequenceAndFixConsecutivos(pk);
-    const contracts = await this.contratoRepository.contratoListAll(pk);
+    const [rawObras, contracts] = await Promise.all([
+      this.obraRepository.obraListAll(pk),
+      this.contratoRepository.contratoListAll(pk),
+    ]);
+    const obras: IObra[] = rawObras;
     const contractMap = new Map((contracts || []).map((c) => [c.sk?.replace('contrato#', ''), c]));
 
     return obras.map((obra) => {

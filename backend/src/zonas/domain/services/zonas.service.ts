@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { IZonasRepository } from '../irepositories/i-zonas.repository';
 import { IZona } from '../ientities/i-zona.interface';
 import { DEFAULT_ZONA_ID, LEGACY_DEFAULT_TENANT_KEY } from 'src/auth/domain/enums/user-role.enum';
+import { JwtAuthGuard } from 'src/auth/application/guards/jwt-auth.guard';
 
 function normalizeZonaName(value?: string): string {
   return String(value || '')
@@ -21,7 +22,9 @@ export class ZonasService {
   ) {}
 
   async create(zona: Partial<IZona>): Promise<IZona> {
-    return this.zonasRepository.create(zona);
+    const created = await this.zonasRepository.create(zona);
+    JwtAuthGuard.invalidateZonaCache();
+    return created;
   }
 
   async findAll(): Promise<IZona[]> {
@@ -33,11 +36,15 @@ export class ZonasService {
   }
 
   async update(id: string, zona: Partial<IZona>): Promise<IZona> {
-    return this.zonasRepository.update(id, zona);
+    const updated = await this.zonasRepository.update(id, zona);
+    JwtAuthGuard.invalidateZonaCache();
+    return updated;
   }
 
   async delete(id: string): Promise<boolean> {
-    return this.zonasRepository.delete(id);
+    const deleted = await this.zonasRepository.delete(id);
+    JwtAuthGuard.invalidateZonaCache();
+    return deleted;
   }
 
   async ensureDefaultZona(): Promise<IZona> {

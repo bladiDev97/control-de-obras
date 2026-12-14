@@ -7,7 +7,7 @@ provider:
   runtime: nodejs20.x
   stage: ${opt:stage, 'prod'}
   region: ${opt:region, 'us-east-1'}
-  memorySize: 512
+  memorySize: 1024
   timeout: 30
   httpApi:
     cors:
@@ -77,3 +77,9 @@ package:
     - 'assets/**'
     - '!src/**'
     - '!test/**'
+    - '!uploads/**'
+    - '!backups/**'
+    - '!backup_*.json'
+    - '!seed_data.json'
+    - '!*.js'
+    - '!*.md'

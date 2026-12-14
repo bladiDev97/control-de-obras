@@ -27,6 +27,8 @@ describe('AuthService + Multi-Zona Guards', () => {
   };
 
   beforeEach(() => {
+    JwtAuthGuard.invalidateUserCache();
+    JwtAuthGuard.invalidateZonaCache();
     process.env.JWT_SECRET = 'test-secret-key';
     jwtService = new JwtService();
 

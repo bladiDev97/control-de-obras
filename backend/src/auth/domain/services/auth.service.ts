@@ -22,6 +22,9 @@ import { LoginDto } from 'src/auth/application/dto/login.dto';
 import { CreateUserDto } from 'src/auth/application/dto/create-user.dto';
 import { UpdateUserAdminDto } from 'src/auth/application/dto/update-user-admin.dto';
 
+// Guards (cache invalidation)
+import { JwtAuthGuard } from 'src/auth/application/guards/jwt-auth.guard';
+
 // Interfaces & Enums
 import { IUser } from '../ientities/i-user.interface';
 import { IAccessToken, IAuthUserView } from '../ientities/i-access-token.interface';
@@ -39,6 +42,10 @@ export class AuthService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
+    // En producción AWS Lambda los usuarios y zonas ya existen en DynamoDB; evitar bloquear cada cold start
+    if (process.env.NODE_ENV === 'prod' && process.env.ENABLE_AUTH_BOOTSTRAP !== 'true') {
+      return;
+    }
     await this.bootstrapDefaults();
   }
 
@@ -209,6 +216,7 @@ export class AuthService implements OnModuleInit {
       tenantKey,
       activo: dto.activo !== undefined ? dto.activo : true,
     });
+    JwtAuthGuard.invalidateUserCache(normalizedEmail);
 
     return this.toUserView(created);
   }
@@ -267,6 +275,7 @@ export class AuthService implements OnModuleInit {
     }
 
     const updated = await this.userRepository.updateUser(updatePayload);
+    JwtAuthGuard.invalidateUserCache(normalizedEmail);
     return this.toUserView(updated);
   }
 
@@ -281,6 +290,7 @@ export class AuthService implements OnModuleInit {
       throw new NotFoundException(`Usuario ${normalizedEmail} no encontrado`);
     }
     await this.userRepository.delateUser(normalizedEmail);
+    JwtAuthGuard.invalidateUserCache(normalizedEmail);
     return true;
   }
 
