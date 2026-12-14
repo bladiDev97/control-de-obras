@@ -185,33 +185,13 @@ export const ReporteConciliacionTab: React.FC = () => {
     { key: 'at', label: 'AT' },
     { key: 'obra', label: 'Obra' },
     { key: 'anio', label: 'Año' },
-    { key: 'oficioDisplay', label: 'Oficio' },
     { key: 'activo', label: 'Activo' },
     { key: 'orden', label: 'Orden' },
-    { key: 'contratista', label: 'Contratista' },
+    { key: 'fechaAsignacion', label: 'Fecha de Inicio' },
     { key: 'fechaTerminoSistema', label: 'Fecha de Término' },
     {
-      key: 'fechaConciliacion',
-      label: 'Fecha de Conciliación (+20d)',
-      render: (row) => (
-        <span
-          style={{
-            backgroundColor: '#e0f2fe',
-            color: '#0369a1',
-            padding: '3px 8px',
-            borderRadius: '8px',
-            fontWeight: 700,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {row.fechaConciliacion}
-        </span>
-      ),
-    },
-    { key: 'fechaCapitalizacion', label: 'Fecha de Capitalización' },
-    {
       key: 'estatus',
-      label: 'Estatus',
+      label: 'Status',
       render: (row) => {
         const isCap = row.estatus === 'CAPITALIZADA';
         return (
