@@ -118,7 +118,9 @@ export default function ReusableTable<T extends Record<string, any>>({
     const dataToExport = exportAll ? rows : sorted;
     if (!dataToExport || dataToExport.length === 0) return;
 
-    const formattedData = dataToExport.map((row) => {
+    const formattedData: Record<string, any>[] = [];
+
+    dataToExport.forEach((row) => {
       const rowObj: Record<string, any> = {};
 
       columns.forEach((col) => {
@@ -201,7 +203,31 @@ export default function ReusableTable<T extends Record<string, any>>({
         if (!('Población' in rowObj)) rowObj['Población'] = (row as any).poblacion || '';
       }
 
-      return rowObj;
+      formattedData.push(rowObj);
+
+      // Si la obra tiene AT de Retiro y Orden de Retiro, agregar fila adicional de RETIRO inmediatamente debajo
+      const atRetiroVal = String((row as any).atRetiro || '').trim();
+      const ordenRetiroVal = String((row as any).ordenRetiro || '').trim();
+      const siadRetiroVal = String((row as any).siadRetiro || '').trim();
+      const hasAtRetiro = atRetiroVal !== '' && atRetiroVal !== '-';
+      const hasOrdenRetiro = ordenRetiroVal !== '' && ordenRetiroVal !== '-';
+
+      if (hasAtRetiro && hasOrdenRetiro) {
+        const retiroObj: Record<string, any> = { ...rowObj };
+        columns.forEach((col) => {
+          const keyStr = String(col.key);
+          if (keyStr === 'at') {
+            retiroObj[col.label] = atRetiroVal;
+          } else if (keyStr === 'orden') {
+            retiroObj[col.label] = ordenRetiroVal;
+          } else if (keyStr === 'obra') {
+            retiroObj[col.label] = siadRetiroVal && siadRetiroVal !== '-' ? siadRetiroVal : rowObj[col.label];
+          } else if (keyStr === 'tipoObra') {
+            retiroObj[col.label] = 'RETIRO';
+          }
+        });
+        formattedData.push(retiroObj);
+      }
     });
 
     const ws = XLSX.utils.json_to_sheet(formattedData);
