@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Button, TextField, Typography } from '@mui/material';
+import { Box, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { obrasService } from '../../obras/services/obras.service';
 import ReusableTable, { Column } from '../../../components/Table/ReusableTable';
 import ReusableModal from '../../../components/Modal/ReusableModal';
 import { Obra } from '../../obras/types/obra.types';
+import { ReporteConciliacionTab } from '../components/ReporteConciliacionTab';
 
 export default function CapitalizacionPage() {
+  const [activeTab, setActiveTab] = useState<'pendientes' | 'conciliacion'>('pendientes');
   const [obras, setObras] = useState<Obra[]>([]);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Obra | null>(null);
@@ -149,19 +151,49 @@ export default function CapitalizacionPage() {
 
   return (
     <div>
-      <h1 className="page-title">Obras Pendientes de Capitalizar</h1>
-      {loading ? (
-        <Typography>Cargando obras...</Typography>
+      <h1 className="page-title">
+        {activeTab === 'pendientes'
+          ? 'Obras Pendientes de Capitalizar'
+          : 'Reporte de Oficios de Conciliación'}
+      </h1>
+
+      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
+        <Tabs
+          value={activeTab}
+          onChange={(_, val: 'pendientes' | 'conciliacion') => setActiveTab(val)}
+          textColor="primary"
+          indicatorColor="primary"
+        >
+          <Tab
+            label="Pendientes de Capitalizar"
+            value="pendientes"
+            sx={{ fontWeight: 700, textTransform: 'none' }}
+          />
+          <Tab
+            label="Reporte de Oficios de Conciliación"
+            value="conciliacion"
+            sx={{ fontWeight: 700, textTransform: 'none' }}
+          />
+        </Tabs>
+      </Box>
+
+      {activeTab === 'pendientes' ? (
+        loading ? (
+          <Typography>Cargando obras...</Typography>
+        ) : (
+          <ReusableTable
+            columns={columns}
+            rows={obras}
+            defaultOrderBy="diasSinCapitalizar"
+            defaultOrderDir="desc"
+            showTipoObraFilter={false}
+            showAnioFilter={false}
+            showAdvancedFilters={false}
+            exportFileName="obras_pendientes_capitalizar"
+          />
+        )
       ) : (
-        <ReusableTable
-          columns={columns}
-          rows={obras}
-          defaultOrderBy="diasSinCapitalizar"
-          defaultOrderDir="desc"
-          showTipoObraFilter={false}
-          showAnioFilter={false}
-          showAdvancedFilters={false}
-        />
+        <ReporteConciliacionTab />
       )}
 
       <ReusableModal
