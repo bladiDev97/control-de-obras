@@ -175,10 +175,31 @@ export default function ReusableTable<T extends Record<string, any>>({
           val = '';
         }
         rowObj[col.label] = val;
+
+        if (keyStr === 'orden' && 'solicitudPo' in row) {
+          const atRet = String((row as any).atRetiro || '').trim();
+          const siadRet = String((row as any).siadRetiro || '').trim();
+          const ordenRet = String((row as any).ordenRetiro || '').trim();
+          rowObj['AT Retiro'] = atRet && atRet !== '-' ? atRet : '';
+          rowObj['Obra Retiro'] = siadRet && siadRet !== '-' ? siadRet : '';
+          rowObj['Orden Retiro'] = ordenRet && ordenRet !== '-' ? ordenRet : '';
+        }
       });
 
       // Additional useful domain fields if not already exported
       if ('solicitudPo' in row) {
+        if (!('AT Retiro' in rowObj)) {
+          const atRet = String((row as any).atRetiro || '').trim();
+          rowObj['AT Retiro'] = atRet && atRet !== '-' ? atRet : '';
+        }
+        if (!('Obra Retiro' in rowObj)) {
+          const siadRet = String((row as any).siadRetiro || '').trim();
+          rowObj['Obra Retiro'] = siadRet && siadRet !== '-' ? siadRet : '';
+        }
+        if (!('Orden Retiro' in rowObj)) {
+          const ordenRet = String((row as any).ordenRetiro || '').trim();
+          rowObj['Orden Retiro'] = ordenRet && ordenRet !== '-' ? ordenRet : '';
+        }
         if (!('Contrato' in rowObj)) rowObj['Contrato'] = (row as any).contrato || '';
         if (!('Contratista' in rowObj)) rowObj['Contratista'] = (row as any).contratista || '';
         if (!('Fecha de Asignación' in rowObj) && !('Fecha de Inicio' in rowObj)) {
@@ -204,30 +225,6 @@ export default function ReusableTable<T extends Record<string, any>>({
       }
 
       formattedData.push(rowObj);
-
-      // Si la obra tiene AT de Retiro y Orden de Retiro, agregar fila adicional de RETIRO inmediatamente debajo
-      const atRetiroVal = String((row as any).atRetiro || '').trim();
-      const ordenRetiroVal = String((row as any).ordenRetiro || '').trim();
-      const siadRetiroVal = String((row as any).siadRetiro || '').trim();
-      const hasAtRetiro = atRetiroVal !== '' && atRetiroVal !== '-';
-      const hasOrdenRetiro = ordenRetiroVal !== '' && ordenRetiroVal !== '-';
-
-      if (hasAtRetiro && hasOrdenRetiro) {
-        const retiroObj: Record<string, any> = { ...rowObj };
-        columns.forEach((col) => {
-          const keyStr = String(col.key);
-          if (keyStr === 'at') {
-            retiroObj[col.label] = atRetiroVal;
-          } else if (keyStr === 'orden') {
-            retiroObj[col.label] = ordenRetiroVal;
-          } else if (keyStr === 'obra') {
-            retiroObj[col.label] = siadRetiroVal && siadRetiroVal !== '-' ? siadRetiroVal : rowObj[col.label];
-          } else if (keyStr === 'tipoObra') {
-            retiroObj[col.label] = 'RETIRO';
-          }
-        });
-        formattedData.push(retiroObj);
-      }
     });
 
     const ws = XLSX.utils.json_to_sheet(formattedData);
