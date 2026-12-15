@@ -154,6 +154,30 @@ export function useSupervisionSchedule() {
     });
   }, []);
 
+  const setIncludeWeekend = useCallback((include: boolean) => {
+    setConfig((prev) => {
+      const withoutWeekend = prev.activeDays.filter((d) => d !== 5 && d !== 6);
+      const baseDays: DayOfWeekIndex[] =
+        withoutWeekend.length > 0 ? withoutWeekend : [0, 1, 2, 3, 4];
+      const nextDays: DayOfWeekIndex[] = include
+        ? ([...baseDays, 5, 6].sort((a, b) => a - b) as DayOfWeekIndex[])
+        : baseDays;
+      return { ...prev, activeDays: nextDays };
+    });
+
+    if (!include) {
+      setManualOverrides((prev) => {
+        const next: Record<string, DayOfWeekIndex> = {};
+        for (const [id, dayIdx] of Object.entries(prev)) {
+          if (dayIdx !== 5 && dayIdx !== 6) {
+            next[id] = dayIdx;
+          }
+        }
+        return next;
+      });
+    }
+  }, []);
+
   const setRadiusKm = useCallback((radiusKm: number) => {
     setConfig((prev) => ({ ...prev, radiusKm }));
   }, []);
@@ -229,6 +253,7 @@ export function useSupervisionSchedule() {
     goToCurrentWeek,
     goToNextWeek,
     toggleActiveDay,
+    setIncludeWeekend,
     setRadiusKm,
     setMaxPerDay,
     moveObraToDay,

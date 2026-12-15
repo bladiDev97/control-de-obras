@@ -45,6 +45,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import PlaceIcon from '@mui/icons-material/Place';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import WeekendIcon from '@mui/icons-material/Weekend';
 import { useSupervisionSchedule } from '../hooks/useSupervisionSchedule';
 import { DAY_META, formatYmd, parseLocalDate } from '../services/supervisionAlgorithm';
 import {
@@ -102,6 +103,7 @@ export default function SupervisionPage() {
     goToCurrentWeek,
     goToNextWeek,
     toggleActiveDay,
+    setIncludeWeekend,
     setRadiusKm,
     setMaxPerDay,
     moveObraToDay,
@@ -159,17 +161,24 @@ export default function SupervisionPage() {
     return null;
   }, [detailTarget, schedule]);
 
-  // Columnas responsivas: Lunes–Viernes amplias (1fr); Sáb y Dom compactas (0.58fr) si están vacías y desactivadas, o 1fr si tienen obras/activas
-  const desktopGridColumns = useMemo(() => {
-    return schedule.days
-      .map((d) => {
-        if (!d.isWeekend) return 'minmax(205px, 1fr)';
-        return d.items.length > 0 || d.isActiveForAuto
-          ? 'minmax(195px, 1fr)'
-          : 'minmax(130px, 0.58fr)';
-      })
-      .join(' ');
-  }, [schedule.days]);
+  // Mostrar fin de semana si está activado en los días activos o si tiene alguna obra asignada manualmente
+  const hasWeekendItems = useMemo(
+    () => schedule.days.some((d) => d.isWeekend && d.items.length > 0),
+    [schedule.days],
+  );
+  const showWeekend = useMemo(
+    () => config.activeDays.includes(5) || config.activeDays.includes(6) || hasWeekendItems,
+    [config.activeDays, hasWeekendItems],
+  );
+
+  const displayedDays = useMemo(
+    () => (showWeekend ? schedule.days : schedule.days.filter((d) => !d.isWeekend)),
+    [schedule.days, showWeekend],
+  );
+
+  const handleToggleWeekend = () => {
+    setIncludeWeekend(!showWeekend);
+  };
 
   const handleOpenSuperviseModal = (
     e: React.MouseEvent | null,
@@ -266,12 +275,13 @@ export default function SupervisionPage() {
           setDetailTarget({ item, dayIndex: day.dayIndex, dayKey: day.dayKey })
         }
         sx={{
-          p: 1.15,
+          p: showWeekend ? 0.85 : 1.15,
           borderRadius: 2,
           bgcolor: '#ffffff',
           border: '1px solid #e2e8f0',
           borderLeft: `3.5px solid ${day.color}`,
           cursor: 'grab',
+          minWidth: 0,
           opacity: isDragging ? 0.45 : 1,
           transition: 'all 0.16s ease',
           '&:hover': {
@@ -283,17 +293,19 @@ export default function SupervisionPage() {
         }}
       >
         {/* Fila 1: Parada + AT/Obra + Días en campo */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={0.5}>
-          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
-            <DragIndicatorIcon sx={{ fontSize: 13, color: '#cbd5e1', ml: -0.4, flexShrink: 0 }} />
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={0.4}>
+          <Stack direction="row" alignItems="center" spacing={0.45} sx={{ minWidth: 0 }}>
+            {!showWeekend && (
+              <DragIndicatorIcon sx={{ fontSize: 13, color: '#cbd5e1', ml: -0.4, flexShrink: 0 }} />
+            )}
             <Box
               sx={{
-                width: 19,
-                height: 19,
+                width: showWeekend ? 17 : 19,
+                height: showWeekend ? 17 : 19,
                 borderRadius: '50%',
                 bgcolor: day.color,
                 color: '#ffffff',
-                fontSize: '0.67rem',
+                fontSize: showWeekend ? '0.62rem' : '0.67rem',
                 fontWeight: 800,
                 display: 'flex',
                 alignItems: 'center',
@@ -307,7 +319,12 @@ export default function SupervisionPage() {
               variant="body2"
               noWrap
               title={`${item.obra.at || ''} ${item.obra.obra || ''}`}
-              sx={{ fontWeight: 800, color: '#0f172a', fontSize: '0.8rem', lineHeight: 1.2 }}
+              sx={{
+                fontWeight: 800,
+                color: '#0f172a',
+                fontSize: showWeekend ? '0.73rem' : '0.8rem',
+                lineHeight: 1.2,
+              }}
             >
               {item.obra.at || item.obra.obra || item.obra.solicitudPo}
               {item.obra.at && item.obra.obra ? ` · ${item.obra.obra}` : ''}
@@ -317,12 +334,12 @@ export default function SupervisionPage() {
           <Tooltip title={`${item.diasSinSupervisar} días desde término en campo (${item.obra.fechaTerminoCampo})`}>
             <Box
               sx={{
-                px: 0.7,
+                px: showWeekend ? 0.5 : 0.7,
                 py: 0.15,
                 borderRadius: 1,
                 bgcolor: urg.bg,
                 color: urg.color,
-                fontSize: '0.66rem',
+                fontSize: showWeekend ? '0.62rem' : '0.66rem',
                 fontWeight: 800,
                 flexShrink: 0,
               }}
@@ -341,8 +358,8 @@ export default function SupervisionPage() {
             display: 'block',
             color: '#475569',
             fontWeight: 600,
-            fontSize: '0.72rem',
-            mt: 0.55,
+            fontSize: showWeekend ? '0.67rem' : '0.72rem',
+            mt: 0.5,
           }}
         >
           {locationStr}
@@ -353,25 +370,25 @@ export default function SupervisionPage() {
           direction="row"
           alignItems="center"
           justifyContent="space-between"
-          spacing={0.5}
-          sx={{ mt: 0.75, pt: 0.65, borderTop: '1px dashed #f1f5f9' }}
+          spacing={0.4}
+          sx={{ mt: 0.65, pt: 0.55, borderTop: '1px dashed #f1f5f9' }}
         >
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+          <Stack direction="row" spacing={0.4} alignItems="center" sx={{ minWidth: 0, overflow: 'hidden' }}>
             <Box
               sx={{
-                px: 0.65,
+                px: 0.55,
                 py: 0.15,
                 borderRadius: 1,
                 bgcolor: item.stopOrder === 1 ? '#eff6ff' : '#f0fdf4',
                 color: item.stopOrder === 1 ? '#1d4ed8' : '#15803d',
-                fontSize: '0.64rem',
+                fontSize: showWeekend ? '0.6rem' : '0.64rem',
                 fontWeight: 700,
                 whiteSpace: 'nowrap',
               }}
             >
               {prox}
             </Box>
-            <Typography variant="caption" noWrap sx={{ color: '#94a3b8', fontSize: '0.66rem' }}>
+            <Typography variant="caption" noWrap sx={{ color: '#94a3b8', fontSize: showWeekend ? '0.62rem' : '0.66rem' }}>
               {formatShortDate(item.obra.fechaTerminoCampo)}
             </Typography>
           </Stack>
@@ -430,19 +447,24 @@ export default function SupervisionPage() {
               : '#fbfcfd',
           display: 'flex',
           flexDirection: 'column',
+          minWidth: 0,
           minHeight: 420,
           transition: 'background-color 0.15s ease, border-color 0.15s ease',
           overflow: 'hidden',
         }}
       >
-        {/* Cabecera estilo calendario */}
+        {/* Cabecera estilo calendario (altura uniforme para alinear todas las columnas) */}
         <Box
           sx={{
-            px: 1.4,
-            py: 1.2,
+            px: showWeekend ? 1 : 1.35,
+            py: 1.15,
+            minHeight: 78,
             bgcolor: day.isToday ? `${day.color}12` : '#ffffff',
             borderBottom: '1px solid #e2e8f0',
             borderTop: `4px solid ${day.color}`,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
           }}
         >
           <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={0.5}>
@@ -538,41 +560,39 @@ export default function SupervisionPage() {
             </Stack>
           </Stack>
 
-          {/* Barra secundaria compacta de km si aplica */}
-          {day.items.length > 0 && (
-            <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.6 }}>
-              {day.totalKm > 0 && (
-                <Typography variant="caption" sx={{ color: '#0f766e', fontWeight: 700, fontSize: '0.67rem' }}>
-                  🚗 {day.totalKm} km
-                </Typography>
-              )}
-              {day.isToday && (
-                <Box
-                  sx={{
-                    px: 0.6,
-                    py: 0.05,
-                    borderRadius: 1,
-                    bgcolor: day.color,
-                    color: '#ffffff',
-                    fontSize: '0.6rem',
-                    fontWeight: 800,
-                  }}
-                >
-                  HOY
-                </Box>
-              )}
-            </Stack>
-          )}
+          {/* Barra secundaria compacta de km / Hoy */}
+          <Stack direction="row" spacing={0.6} alignItems="center" sx={{ mt: 0.5, minHeight: 16 }}>
+            {day.totalKm > 0 && (
+              <Typography variant="caption" sx={{ color: '#0f766e', fontWeight: 700, fontSize: '0.65rem' }}>
+                🚗 {day.totalKm} km
+              </Typography>
+            )}
+            {day.isToday && (
+              <Box
+                sx={{
+                  px: 0.55,
+                  py: 0.05,
+                  borderRadius: 1,
+                  bgcolor: day.color,
+                  color: '#ffffff',
+                  fontSize: '0.58rem',
+                  fontWeight: 800,
+                }}
+              >
+                HOY
+              </Box>
+            )}
+          </Stack>
         </Box>
 
         {/* Cuerpo de tarjetas */}
         <Box
           sx={{
-            p: 1,
+            p: showWeekend ? 0.75 : 1,
             flexGrow: 1,
             display: 'flex',
             flexDirection: 'column',
-            gap: 0.9,
+            gap: showWeekend ? 0.7 : 0.9,
           }}
         >
           {day.items.length === 0 ? (
@@ -607,15 +627,15 @@ export default function SupervisionPage() {
   const renderAgendaView = () => {
     const filteredDays =
       agendaDayFilter === 'ALL'
-        ? schedule.days
-        : schedule.days.filter((d) => d.dayIndex === agendaDayFilter);
+        ? displayedDays
+        : displayedDays.filter((d) => d.dayIndex === agendaDayFilter);
 
     return (
       <Stack spacing={2}>
         {/* Selector rápido de día en Agenda */}
         <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
           <Chip
-            label="Toda la semana"
+            label={showWeekend ? 'Lun – Dom' : 'Lun – Vie'}
             size="small"
             clickable
             onClick={() => setAgendaDayFilter('ALL')}
@@ -626,7 +646,7 @@ export default function SupervisionPage() {
               border: '1px solid #cbd5e1',
             }}
           />
-          {schedule.days.map((d) => (
+          {displayedDays.map((d) => (
             <Chip
               key={d.dayKey}
               label={`${d.shortName} ${d.dateDisplay.split(' ')[0]} (${d.items.length})`}
@@ -950,6 +970,42 @@ export default function SupervisionPage() {
               </ToggleButton>
             </ToggleButtonGroup>
 
+            {/* Botón para incluir / ocultar Fin de Semana */}
+            <Tooltip
+              title={
+                showWeekend
+                  ? 'Ocultar Sábado y Domingo (solo Lunes a Viernes)'
+                  : 'Incluir Sábado y Domingo en el calendario'
+              }
+            >
+              <Button
+                size="small"
+                variant={showWeekend ? 'contained' : 'outlined'}
+                startIcon={<WeekendIcon sx={{ fontSize: 16 }} />}
+                onClick={handleToggleWeekend}
+                sx={{
+                  textTransform: 'none',
+                  fontWeight: 700,
+                  borderRadius: 2,
+                  height: 34,
+                  fontSize: '0.78rem',
+                  ...(showWeekend
+                    ? {
+                        bgcolor: '#0891b2',
+                        color: '#ffffff',
+                        '&:hover': { bgcolor: '#0e7490' },
+                      }
+                    : {
+                        borderColor: '#cbd5e1',
+                        color: '#334155',
+                        '&:hover': { borderColor: '#0891b2', color: '#0891b2' },
+                      }),
+                }}
+              >
+                {showWeekend ? 'Fin de semana: Sí' : '+ Fin de semana'}
+              </Button>
+            </Tooltip>
+
             {/* Botón Ajustes (abre Popover limpio) */}
             <Button
               size="small"
@@ -1110,23 +1166,20 @@ export default function SupervisionPage() {
           {viewMode === 'week' ? (
             <Box
               sx={{
-                overflowX: 'auto',
-                pb: 1,
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                  md: showWeekend
+                    ? 'repeat(7, minmax(0, 1fr))'
+                    : 'repeat(5, minmax(0, 1fr))',
+                },
+                gap: showWeekend ? 0.9 : 1.25,
+                alignItems: 'stretch',
+                width: '100%',
               }}
             >
-              <Box
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: {
-                    xs: 'repeat(7, minmax(235px, 1fr))',
-                    xl: desktopGridColumns,
-                  },
-                  gap: 1.25,
-                  alignItems: 'stretch',
-                }}
-              >
-                {schedule.days.map(renderWeekColumn)}
-              </Box>
+              {displayedDays.map(renderWeekColumn)}
             </Box>
           ) : (
             renderAgendaView()
