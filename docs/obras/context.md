@@ -13,6 +13,7 @@ Completamente operativo y funcional tanto en backend como en frontend. Es el mó
 - [x] Importación masiva de expedientes de obras (`importarObras`).
 - [x] Normalización tolerante de formatos de fechas (`DD/MM/YYYY`, `YYYY-MM-DD`).
 - [x] Interfaz de usuario con tabla reutilizable, filtros avanzados, modal de edición y subida de planos.
+- [x] Integración de columna `GEOS` y modal de detalle hacia SIGED (`https://siged.cfe.mx/viewer#geo_lat=...&geo_lng=...`) con extensión local `siged-geo-helper/` para autocompletar Búsqueda avanzada y reutilizar la pestaña abierta.
 
 ## Qué falta implementar
 - [ ] Pruebas unitarias completas en `obra.service.spec.ts` y componentes frontend con Vitest.

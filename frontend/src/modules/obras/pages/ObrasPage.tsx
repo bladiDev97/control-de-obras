@@ -447,23 +447,34 @@ export default function ObrasPage() {
 
         const handleOpenMap = (e: React.MouseEvent) => {
           e.stopPropagation();
-          const url = `https://earth.google.com/web/search/${y},${x}`;
+          let latStr = String(y).trim();
+          let lngStr = String(x).trim();
+          if (!isNaN(numY) && !isNaN(numX) && numY < -50 && numX > 10 && numX < 40) {
+            latStr = String(x).trim();
+            lngStr = String(y).trim();
+          }
+
+          // Respaldo: copiar coordenadas al portapapeles
+          if (navigator.clipboard && latStr && lngStr) {
+            navigator.clipboard.writeText(`${latStr}, ${lngStr}`).catch(() => {});
+          }
+
+          const url = `https://siged.cfe.mx/viewer#geo_lat=${encodeURIComponent(latStr)}&geo_lng=${encodeURIComponent(lngStr)}`;
           try {
-            const w = window.open('', 'geo_obra_mapa');
+            const w = window.open(url, 'siged_viewer_tab');
             if (w) {
-              w.location.href = url;
               w.focus();
               window.__geoMapWindow = w;
             }
           } catch {
-            window.__geoMapWindow = window.open(url, 'geo_obra_mapa') || null;
+            window.__geoMapWindow = window.open(url, '_blank') || null;
           }
         };
 
         return (
           <span
             onClick={handleOpenMap}
-            title={`Abrir Google Earth: ${y}, ${x}`}
+            title={`Abrir en SIGED: ${y}, ${x}`}
             style={{
               fontSize: '0.72rem',
               fontWeight: 600,
@@ -1683,24 +1694,50 @@ export default function ObrasPage() {
                         </span>
                       </div>
                       {previewObra.coordenadaY && previewObra.coordenadaX && (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          target="_blank"
-                          href={`https://www.google.com/maps?q=${previewObra.coordenadaY},${previewObra.coordenadaX}`}
-                          style={{
-                            fontSize: '0.7rem',
-                            padding: '2px 8px',
-                            minWidth: 'auto',
-                            borderColor: '#cbd5e1',
-                            color: '#1e293b',
-                            backgroundColor: '#ffffff',
-                            textTransform: 'none',
-                          }}
-                          startIcon={<LocationOnIcon style={{ color: '#ef4444', fontSize: '0.9rem' }} />}
-                        >
-                          Ver Mapa
-                        </Button>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => {
+                              const latStr = String(previewObra.coordenadaY || '').trim();
+                              const lngStr = String(previewObra.coordenadaX || '').trim();
+                              if (navigator.clipboard) {
+                                navigator.clipboard.writeText(`${latStr}, ${lngStr}`).catch(() => {});
+                              }
+                              const url = `https://siged.cfe.mx/viewer#geo_lat=${encodeURIComponent(latStr)}&geo_lng=${encodeURIComponent(lngStr)}`;
+                              window.open(url, 'siged_viewer_tab');
+                            }}
+                            style={{
+                              fontSize: '0.7rem',
+                              padding: '2px 8px',
+                              minWidth: 'auto',
+                              backgroundColor: '#008E60',
+                              color: '#ffffff',
+                              textTransform: 'none',
+                            }}
+                            startIcon={<LocationOnIcon style={{ color: '#ffffff', fontSize: '0.9rem' }} />}
+                          >
+                            Ver en SIGED
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            target="_blank"
+                            href={`https://www.google.com/maps?q=${previewObra.coordenadaY},${previewObra.coordenadaX}`}
+                            style={{
+                              fontSize: '0.7rem',
+                              padding: '2px 8px',
+                              minWidth: 'auto',
+                              borderColor: '#cbd5e1',
+                              color: '#1e293b',
+                              backgroundColor: '#ffffff',
+                              textTransform: 'none',
+                            }}
+                            startIcon={<LocationOnIcon style={{ color: '#ef4444', fontSize: '0.9rem' }} />}
+                          >
+                            Google Maps
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </div>
