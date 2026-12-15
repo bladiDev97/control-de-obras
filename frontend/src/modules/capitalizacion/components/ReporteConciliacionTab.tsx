@@ -287,10 +287,6 @@ export const ReporteConciliacionTab: React.FC = () => {
               />
             </Stack>
           </Stack>
-
-          <Typography variant="caption" sx={{ display: 'block', mt: 1.5, color: '#64748b' }}>
-            Regla aplicada: <b>Fecha de Conciliación = Fecha de Término en sistema + 20 días naturales</b> (no considera Fecha de Término en Campo).
-          </Typography>
         </CardContent>
       </Card>
 
