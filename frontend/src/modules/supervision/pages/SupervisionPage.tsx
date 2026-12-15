@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  Drawer,
   FormControl,
   IconButton,
   InputLabel,
@@ -1235,159 +1234,238 @@ export default function SupervisionPage() {
         </>
       )}
 
-      {/* Drawer lateral de detalle completo de la obra */}
-      <Drawer
-        anchor="right"
+      {/* Modal centrado de detalle completo de la obra */}
+      <Dialog
         open={Boolean(activeDetail)}
         onClose={() => setDetailTarget(null)}
-        PaperProps={{ sx: { width: { xs: '100%', sm: 400 }, p: 3 } }}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: 3.5,
+            overflow: 'hidden',
+            boxShadow: '0 24px 60px rgba(15, 23, 42, 0.22)',
+          },
+        }}
       >
         {activeDetail && (
-          <Stack spacing={2.25} sx={{ height: '100%' }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-              <Box>
-                <Chip
-                  size="small"
-                  label={`${activeDetail.item.diasSinSupervisar} días desde término en campo`}
-                  sx={{
-                    mb: 1,
-                    fontWeight: 800,
-                    bgcolor: getUrgencyStyle(activeDetail.item.diasSinSupervisar).bg,
-                    color: getUrgencyStyle(activeDetail.item.diasSinSupervisar).color,
-                  }}
-                />
+          <>
+            {/* Franja superior del color del día */}
+            <Box sx={{ height: 5, bgcolor: activeDetail.dayColor }} />
+
+            <Box
+              sx={{
+                px: 3,
+                pt: 2.25,
+                pb: 1.75,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: 2,
+                borderBottom: '1px solid #f1f5f9',
+              }}
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{ mb: 0.75 }}>
+                  <Chip
+                    size="small"
+                    label={`${activeDetail.item.diasSinSupervisar} días desde término en campo`}
+                    sx={{
+                      height: 22,
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      bgcolor: getUrgencyStyle(activeDetail.item.diasSinSupervisar).bg,
+                      color: getUrgencyStyle(activeDetail.item.diasSinSupervisar).color,
+                    }}
+                  />
+                  {activeDetail.dayIndex !== null && (
+                    <Chip
+                      size="small"
+                      label={DAY_META[activeDetail.dayIndex]?.dayName}
+                      sx={{
+                        height: 22,
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        bgcolor: `${activeDetail.dayColor}1A`,
+                        color: activeDetail.dayColor,
+                      }}
+                    />
+                  )}
+                </Stack>
                 <Typography variant="h6" sx={{ fontWeight: 850, color: '#0f172a', lineHeight: 1.2 }}>
                   {activeDetail.item.obra.at || activeDetail.item.obra.solicitudPo}
                   {activeDetail.item.obra.obra ? ` · ${activeDetail.item.obra.obra}` : ''}
                 </Typography>
-                <Typography variant="caption" sx={{ color: '#64748b' }}>
+                <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 600 }}>
                   {activeDetail.item.obra.solicitudPo}
                 </Typography>
               </Box>
-              <IconButton size="small" onClick={() => setDetailTarget(null)}>
-                <CloseIcon />
-              </IconButton>
-            </Stack>
 
-            <Divider />
-
-            {/* Datos clave */}
-            <Stack spacing={1.25}>
-              <Box>
-                <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700 }}>
-                  UBICACIÓN
-                </Typography>
-                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
-                  <PlaceIcon sx={{ fontSize: 16, color: '#008E60' }} />
-                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#0f172a' }}>
-                    {[activeDetail.item.obra.municipio, activeDetail.item.obra.poblacion]
-                      .filter(Boolean)
-                      .join(' · ') || 'Sin ubicación registrada'}
-                  </Typography>
-                </Stack>
-              </Box>
-
-              {activeDetail.item.obra.rd && (
-                <Box>
-                  <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700 }}>
-                    DESCRIPCIÓN (RD)
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: '#334155', mt: 0.25 }}>
-                    {activeDetail.item.obra.rd}
-                  </Typography>
-                </Box>
-              )}
-
-              <Box
+              <IconButton
+                size="small"
+                onClick={() => setDetailTarget(null)}
                 sx={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 1.25,
-                  p: 1.5,
-                  borderRadius: 2,
-                  bgcolor: '#f8fafc',
-                  border: '1px solid #e2e8f0',
+                  bgcolor: '#f1f5f9',
+                  color: '#475569',
+                  '&:hover': { bgcolor: '#e2e8f0' },
                 }}
               >
-                <Box>
-                  <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700 }}>
-                    TÉRMINO EN CAMPO
-                  </Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#0f172a' }}>
-                    {activeDetail.item.obra.fechaTerminoCampo || '-'}
-                  </Typography>
-                </Box>
-                <Box>
-                  <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700 }}>
-                    TIPO / ORDEN
-                  </Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#0f172a' }}>
-                    {[activeDetail.item.obra.tipoObra, activeDetail.item.obra.orden]
-                      .filter(Boolean)
-                      .join(' · ') || '-'}
-                  </Typography>
-                </Box>
-                {activeDetail.item.obra.contratista && (
-                  <Box sx={{ gridColumn: '1 / -1' }}>
-                    <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700 }}>
-                      CONTRATISTA
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#0f172a' }}>
-                      {activeDetail.item.obra.contratista}
-                    </Typography>
-                  </Box>
-                )}
-              </Box>
-
-              {activeDetail.item.hasGps && activeDetail.item.lat !== null && activeDetail.item.lng !== null && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  component="a"
-                  href={`https://www.google.com/maps/search/?api=1&query=${activeDetail.item.lat},${activeDetail.item.lng}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  endIcon={<OpenInNewIcon sx={{ fontSize: 15 }} />}
-                  sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}
-                >
-                  Ver punto en Google Maps ({activeDetail.item.lat.toFixed(4)}, {activeDetail.item.lng.toFixed(4)})
-                </Button>
-              )}
-            </Stack>
-
-            <Divider />
-
-            {/* Selector rápido de día con botones */}
-            <Box>
-              <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 800, display: 'block', mb: 1 }}>
-                REPROGRAMAR A OTRO DÍA DE ESTA SEMANA
-              </Typography>
-              <Stack direction="row" spacing={0.6} flexWrap="wrap" useFlexGap>
-                {DAY_META.map((d) => {
-                  const selected = activeDetail.dayIndex === d.dayIndex;
-                  return (
-                    <Chip
-                      key={d.dayIndex}
-                      label={d.shortName}
-                      clickable
-                      onClick={() => moveObraToDay(activeDetail.item.obra.id, d.dayIndex)}
-                      sx={{
-                        fontWeight: 800,
-                        border: `1.5px solid ${selected ? d.color : '#cbd5e1'}`,
-                        bgcolor: selected ? d.color : '#ffffff',
-                        color: selected ? '#ffffff' : '#334155',
-                      }}
-                    />
-                  );
-                })}
-              </Stack>
+                <CloseIcon fontSize="small" />
+              </IconButton>
             </Box>
 
-            <Box sx={{ mt: 'auto', pt: 2 }}>
+            <DialogContent sx={{ px: 3, py: 2.5 }}>
+              <Stack spacing={2.25}>
+                {/* Ubicación + Descripción */}
+                <Box>
+                  <Stack direction="row" spacing={0.6} alignItems="center">
+                    <PlaceIcon sx={{ fontSize: 17, color: '#008E60' }} />
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0f172a' }}>
+                      {[activeDetail.item.obra.municipio, activeDetail.item.obra.poblacion]
+                        .filter(Boolean)
+                        .join(' · ') || 'Sin ubicación registrada'}
+                    </Typography>
+                  </Stack>
+                  {activeDetail.item.obra.rd && (
+                    <Typography variant="body2" sx={{ color: '#475569', mt: 0.6, lineHeight: 1.45 }}>
+                      {activeDetail.item.obra.rd}
+                    </Typography>
+                  )}
+                </Box>
+
+                {/* Grid limpio de metadatos */}
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+                    gap: 1.5,
+                    p: 1.75,
+                    borderRadius: 2.5,
+                    bgcolor: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                  }}
+                >
+                  <Box>
+                    <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700, fontSize: '0.68rem' }}>
+                      TÉRMINO EN CAMPO
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 800, color: '#0f172a', mt: 0.2 }}>
+                      {activeDetail.item.obra.fechaTerminoCampo || '-'}
+                    </Typography>
+                  </Box>
+                  <Box>
+                    <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700, fontSize: '0.68rem' }}>
+                      TIPO / ORDEN
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 800, color: '#0f172a', mt: 0.2 }}>
+                      {[activeDetail.item.obra.tipoObra, activeDetail.item.obra.orden]
+                        .filter(Boolean)
+                        .join(' · ') || '-'}
+                    </Typography>
+                  </Box>
+                  <Box>
+                    <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700, fontSize: '0.68rem' }}>
+                      CONTRATISTA
+                    </Typography>
+                    <Typography variant="body2" noWrap title={activeDetail.item.obra.contratista || '-'} sx={{ fontWeight: 800, color: '#0f172a', mt: 0.2 }}>
+                      {activeDetail.item.obra.contratista || '-'}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                {/* Botón Google Maps en una sola línea limpia */}
+                {activeDetail.item.hasGps && activeDetail.item.lat !== null && activeDetail.item.lng !== null && (
+                  <Button
+                    fullWidth
+                    size="small"
+                    variant="outlined"
+                    component="a"
+                    href={`https://www.google.com/maps/search/?api=1&query=${activeDetail.item.lat},${activeDetail.item.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    startIcon={<DirectionsIcon sx={{ fontSize: 17 }} />}
+                    endIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}
+                    sx={{
+                      textTransform: 'none',
+                      fontWeight: 700,
+                      borderRadius: 2,
+                      py: 0.85,
+                      borderColor: '#cbd5e1',
+                      color: '#0f172a',
+                      '&:hover': { borderColor: '#008E60', color: '#008E60', bgcolor: '#f0fdf4' },
+                    }}
+                  >
+                    Abrir ubicación en Google Maps
+                  </Button>
+                )}
+
+                {/* Reprogramar a otro día: 7 botones alineados en 1 sola fila */}
+                <Box>
+                  <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 800, display: 'block', mb: 1, fontSize: '0.7rem' }}>
+                    MOVER A OTRO DÍA DE ESTA SEMANA
+                  </Typography>
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                      gap: 0.75,
+                    }}
+                  >
+                    {DAY_META.map((d) => {
+                      const selected = activeDetail.dayIndex === d.dayIndex;
+                      return (
+                        <Button
+                          key={d.dayIndex}
+                          size="small"
+                          variant={selected ? 'contained' : 'outlined'}
+                          onClick={() => moveObraToDay(activeDetail.item.obra.id, d.dayIndex)}
+                          sx={{
+                            minWidth: 0,
+                            px: 0.5,
+                            py: 0.6,
+                            borderRadius: 2,
+                            textTransform: 'none',
+                            fontWeight: 800,
+                            fontSize: '0.75rem',
+                            ...(selected
+                              ? {
+                                  bgcolor: d.color,
+                                  color: '#ffffff',
+                                  '&:hover': { bgcolor: d.color },
+                                }
+                              : {
+                                  borderColor: '#e2e8f0',
+                                  color: '#475569',
+                                  '&:hover': { borderColor: d.color, color: d.color, bgcolor: `${d.color}0D` },
+                                }),
+                          }}
+                        >
+                          {d.shortName}
+                        </Button>
+                      );
+                    })}
+                  </Box>
+                </Box>
+              </Stack>
+            </DialogContent>
+
+            <DialogActions
+              sx={{
+                px: 3,
+                py: 2,
+                bgcolor: '#f8fafc',
+                borderTop: '1px solid #f1f5f9',
+                justifyContent: 'space-between',
+              }}
+            >
               <Button
-                fullWidth
+                onClick={() => setDetailTarget(null)}
+                sx={{ textTransform: 'none', fontWeight: 700, color: '#64748b' }}
+              >
+                Cerrar
+              </Button>
+              <Button
                 variant="contained"
-                size="large"
                 startIcon={<CheckCircleIcon />}
                 onClick={() =>
                   handleOpenSuperviseModal(null, activeDetail.item, activeDetail.dayKey)
@@ -1397,15 +1475,16 @@ export default function SupervisionPage() {
                   '&:hover': { bgcolor: '#00724d' },
                   textTransform: 'none',
                   fontWeight: 800,
-                  borderRadius: 2.5,
+                  borderRadius: 2,
+                  px: 2.5,
                 }}
               >
                 Registrar Fecha de Supervisión
               </Button>
-            </Box>
-          </Stack>
+            </DialogActions>
+          </>
         )}
-      </Drawer>
+      </Dialog>
 
       {/* Modal para confirmar fecha de supervisión */}
       <Dialog
