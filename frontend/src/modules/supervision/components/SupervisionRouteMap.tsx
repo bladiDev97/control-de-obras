@@ -178,14 +178,7 @@ export const SupervisionRouteMap: React.FC<SupervisionRouteMapProps> = ({
             : item.distanceFromPrevKm !== null
               ? `+${item.distanceFromPrevKm} km desde parada #${item.stopOrder - 1}`
               : 'Siguiente parada';
-        const urgencyText =
-          item.hasTerminoCampo && item.diasSinSupervisar !== null
-            ? `Término campo: ${item.obra.fechaTerminoCampo} (${item.diasSinSupervisar}d sin supervisar)`
-            : item.diasParaVencerse < 999
-              ? item.diasParaVencerse < 0
-                ? `En proceso · Vencida hace ${Math.abs(item.diasParaVencerse)} día(s)`
-                : `En proceso · Vence en ${item.diasParaVencerse} día(s)`
-              : 'En proceso';
+        const urgencyText = `Término campo: ${item.obra.fechaTerminoCampo || '-'} (${item.diasSinSupervisar}d sin supervisar)`;
         const mapsLink = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
         marker.bindPopup(

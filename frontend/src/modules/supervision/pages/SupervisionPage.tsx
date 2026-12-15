@@ -14,7 +14,6 @@ import {
   DialogTitle,
   Divider,
   FormControl,
-  FormControlLabel,
   IconButton,
   InputLabel,
   MenuItem,
@@ -23,7 +22,6 @@ import {
   Slider,
   Snackbar,
   Stack,
-  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -56,46 +54,14 @@ function formatUrgencyBadge(item: SupervisionObraItem): {
   bg: string;
   color: string;
 } {
-  if (item.hasTerminoCampo && item.diasSinSupervisar !== null) {
-    const d = item.diasSinSupervisar;
-    if (d >= 15) {
-      return { label: `${d}d en campo`, bg: '#fee2e2', color: '#b91c1c' };
-    }
-    if (d >= 7) {
-      return { label: `${d}d en campo`, bg: '#fef3c7', color: '#b45309' };
-    }
-    return { label: d === 0 ? 'Hoy en campo' : `${d}d en campo`, bg: '#ecfdf5', color: '#047857' };
+  const d = item.diasSinSupervisar;
+  if (d >= 15) {
+    return { label: `${d}d en campo`, bg: '#fee2e2', color: '#b91c1c' };
   }
-
-  if (item.diasParaVencerse >= 999) {
-    return { label: 'En proceso', bg: '#f1f5f9', color: '#475569' };
+  if (d >= 7) {
+    return { label: `${d}d en campo`, bg: '#fef3c7', color: '#b45309' };
   }
-  if (item.diasParaVencerse < 0) {
-    return {
-      label: `Vencida (${Math.abs(item.diasParaVencerse)}d)`,
-      bg: '#fee2e2',
-      color: '#b91c1c',
-    };
-  }
-  if (item.diasParaVencerse <= 2) {
-    return {
-      label: item.diasParaVencerse === 0 ? 'Vence hoy' : `En ${item.diasParaVencerse}d`,
-      bg: '#fee2e2',
-      color: '#b91c1c',
-    };
-  }
-  if (item.diasParaVencerse <= 7) {
-    return {
-      label: `En ${item.diasParaVencerse}d`,
-      bg: '#fef3c7',
-      color: '#b45309',
-    };
-  }
-  return {
-    label: `En ${item.diasParaVencerse}d`,
-    bg: '#ecfdf5',
-    color: '#047857',
-  };
+  return { label: d === 0 ? 'Hoy en campo' : `${d}d en campo`, bg: '#ecfdf5', color: '#047857' };
 }
 
 function formatProximityLabel(item: SupervisionObraItem): string {
@@ -124,7 +90,6 @@ export default function SupervisionPage() {
     toggleActiveDay,
     setRadiusKm,
     setMaxPerDay,
-    setIncludeEnProceso,
     moveObraToDay,
     resetWeekOverrides,
     markAsSupervised,
@@ -427,7 +392,7 @@ export default function SupervisionPage() {
                     </Typography>
                   )}
 
-                  {/* Badges de proximidad / estatus / manual */}
+                  {/* Badges de proximidad / manual */}
                   <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mt: 0.85 }}>
                     <Chip
                       label={proxLabel}
@@ -440,19 +405,6 @@ export default function SupervisionPage() {
                         color: item.stopOrder === 1 ? '#1d4ed8' : '#15803d',
                       }}
                     />
-                    {!item.hasTerminoCampo && (
-                      <Chip
-                        label="EN PROCESO"
-                        size="small"
-                        sx={{
-                          height: 19,
-                          fontSize: '0.64rem',
-                          fontWeight: 700,
-                          bgcolor: '#e0f2fe',
-                          color: '#0369a1',
-                        }}
-                      />
-                    )}
                     {item.isManualOverride && (
                       <Chip
                         label="Manual"
@@ -688,9 +640,7 @@ export default function SupervisionPage() {
               {schedule.totalPending}
             </Typography>
             <Typography variant="caption" sx={{ color: '#64748b' }}>
-              {config.includeEnProceso
-                ? 'Término en campo + En proceso'
-                : 'Terminadas en campo sin supervisión'}
+              Terminadas en campo sin supervisión
             </Typography>
           </CardContent>
         </Card>
@@ -818,7 +768,7 @@ export default function SupervisionPage() {
               display: 'grid',
               gridTemplateColumns: {
                 xs: '1fr',
-                md: '1.4fr 1fr 0.7fr 1fr',
+                md: '1.5fr 1fr 0.8fr',
               },
               gap: 2.5,
               alignItems: 'center',
@@ -892,27 +842,6 @@ export default function SupervisionPage() {
                 ))}
               </Select>
             </FormControl>
-
-            {/* Switch incluir obras EN PROCESO sin término en campo */}
-            <Box>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={config.includeEnProceso}
-                    onChange={(e) => setIncludeEnProceso(e.target.checked)}
-                    color="success"
-                  />
-                }
-                label={
-                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#0f172a', fontSize: '0.82rem' }}>
-                    Incluir EN PROCESO sin término en campo
-                  </Typography>
-                }
-              />
-              <Typography variant="caption" sx={{ color: '#64748b', display: 'block', pl: 1 }}>
-                Desactivado: solo obras con fecha de término en campo y sin supervisión.
-              </Typography>
-            </Box>
           </Box>
         </Collapse>
       </Paper>

@@ -1,11 +1,12 @@
 # Módulo: Supervisión (`supervision`) — Reglas de Negocio
 
-## 1. Elegibilidad de Obras
-- Por defecto entran únicamente las obras que cumplen:
-  1. **Sin `fechaSupervision`** (campo vacío o indefinido).
-  2. **Con `fechaTerminoCampo`** capturada (ya terminadas físicamente en campo y pendientes de supervisión).
-  3. **No estén `CANCELADA` ni `CAPITALIZADA`**.
-- Existe un interruptor opcional (`Incluir EN PROCESO sin término en campo`, apagado por defecto) para sumar obras `ASIGNADA` en proceso que aún no tienen `fechaTerminoCampo` ni `fechaSupervision`.
+## 1. Elegibilidad de Obras (Regla Única)
+Entran **exclusivamente** las obras que cumplen las tres condiciones:
+1. **Con `fechaTerminoCampo`** capturada (terminadas físicamente en campo).
+2. **Sin `fechaSupervision`** (campo vacío o indefinido).
+3. **No estén `CANCELADA` ni `CAPITALIZADA`**.
+
+No se incluyen obras en proceso sin fecha de término en campo ni obras pendientes de asignar.
 
 ## 2. Calendario de 7 Días y Jornada Regular
 - El calendario muestra siempre los **7 días de la semana (Lunes a Domingo)**.

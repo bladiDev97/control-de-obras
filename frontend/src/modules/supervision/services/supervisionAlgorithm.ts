@@ -29,7 +29,6 @@ export const DEFAULT_SUPERVISION_CONFIG: SupervisionConfig = {
   activeDays: [0, 1, 2, 3, 4], // Regularmente Lunes a Viernes
   radiusKm: 25,
   maxPerDay: 4,
-  includeEnProceso: false,
 };
 
 const SHORT_MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -165,58 +164,24 @@ export function computeProximity(
 }
 
 /** Calcula días transcurridos desde fechaTerminoCampo */
-export function calculateDiasSinSupervisar(obra: Obra, today: Date): number | null {
+export function calculateDiasSinSupervisar(obra: Obra, today: Date): number {
   const campoDate = parseLocalDate(obra.fechaTerminoCampo);
-  if (!campoDate) return null;
+  if (!campoDate) return 0;
   const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const diff = Math.floor((todayMidnight.getTime() - campoDate.getTime()) / (1000 * 60 * 60 * 24));
   return Math.max(0, diff);
 }
 
-/** Calcula días restantes para vencerse siguiendo las reglas del dominio CFE */
-export function calculateDiasParaVencerse(obra: Obra, today: Date): number {
-  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const tipo = String(obra.tipoObra || '').trim().toUpperCase();
-  const isSseebra = tipo === 'SSEEBRA' || tipo === 'APORTACIONES';
-
-  if (isSseebra) {
-    const pago = parseLocalDate(obra.fechaPago);
-    if (!pago) return 999;
-    const diasPlazo = Number(obra.diasObraAPORTACIONES) || 9;
-    const limit = new Date(pago.getFullYear(), pago.getMonth(), pago.getDate() + diasPlazo);
-    return Math.ceil((limit.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24));
-  }
-
-  const prog = parseLocalDate(obra.fechaProgramada || obra.fechaAsignacion);
-  if (!prog) return 999;
-  return Math.ceil((prog.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24));
-}
-
-function getUrgencyLevel(diasSinSupervisar: number | null, diasParaVencerse: number): UrgencyLevel {
-  if (diasSinSupervisar !== null) {
-    if (diasSinSupervisar >= 15) return 'CRITICA';
-    if (diasSinSupervisar >= 7) return 'ALTA';
-    return 'NORMAL';
-  }
-  if (diasParaVencerse <= 2) return 'CRITICA';
-  if (diasParaVencerse <= 7) return 'ALTA';
+function getUrgencyLevel(diasSinSupervisar: number): UrgencyLevel {
+  if (diasSinSupervisar >= 15) return 'CRITICA';
+  if (diasSinSupervisar >= 7) return 'ALTA';
   return 'NORMAL';
 }
 
 function comparePriority(a: SupervisionObraItem, b: SupervisionObraItem): number {
-  // 1. Obras ya terminadas en campo siempre tienen prioridad sobre obras en proceso
-  if (a.hasTerminoCampo !== b.hasTerminoCampo) {
-    return a.hasTerminoCampo ? -1 : 1;
-  }
-  // 2. Entre obras terminadas en campo: primero las que llevan MÁS días sin supervisar
-  if (a.hasTerminoCampo && b.hasTerminoCampo) {
-    const dA = a.diasSinSupervisar ?? -1;
-    const dB = b.diasSinSupervisar ?? -1;
-    if (dA !== dB) return dB - dA;
-  }
-  // 3. Desempate por días para vencerse (más urgente primero) y AT/PO
-  if (a.diasParaVencerse !== b.diasParaVencerse) {
-    return a.diasParaVencerse - b.diasParaVencerse;
+  // Primero las que llevan MÁS días terminadas en campo sin supervisar
+  if (a.diasSinSupervisar !== b.diasSinSupervisar) {
+    return b.diasSinSupervisar - a.diasSinSupervisar;
   }
   return (a.obra.at || a.obra.solicitudPo || '').localeCompare(
     b.obra.at || b.obra.solicitudPo || '',
@@ -245,7 +210,6 @@ function distanceToGroup(
   const centroid = getGroupCentroid(group);
   if (candidate.hasGps && candidate.lat !== null && candidate.lng !== null && centroid) {
     const kmCentroid = haversineKm(candidate.lat, candidate.lng, centroid.lat, centroid.lng);
-    // También considerar cercanía a cualquier miembro del grupo (encadenamiento en corredor carretero)
     let minMemberKm = kmCentroid;
     for (const member of group) {
       if (member.hasGps && member.lat !== null && member.lng !== null) {
@@ -281,7 +245,6 @@ function optimizeDayRoute(items: SupervisionObraItem[]): {
     };
   }
 
-  // Iniciar con la obra más prioritaria del día (preferentemente con GPS si hay empate)
   const remaining = [...items].sort((a, b) => {
     if (a.hasGps !== b.hasGps) return a.hasGps ? -1 : 1;
     return comparePriority(a, b);
@@ -366,8 +329,7 @@ function buildClusterLabel(items: SupervisionObraItem[]): string {
 
 /**
  * Construye el calendario semanal de supervisión (Lunes a Domingo):
- * - Considera obras SIN fechaSupervision y CON fechaTerminoCampo (excluyendo CANCELADA y CAPITALIZADA).
- * - Opcionalmente puede incluir obras EN PROCESO (ASIGNADA sin fechaTerminoCampo) si includeEnProceso es true.
+ * - Incluye ÚNICAMENTE obras CON fechaTerminoCampo y SIN fechaSupervision (excluyendo CANCELADA y CAPITALIZADA).
  * - Agrupa obras cercanas por día (Haversine + respaldo por población/municipio/área) alrededor de la obra con más días en campo.
  * - Muestra los 7 días, auto-asigna regularmente Lunes a Viernes y respeta movimientos manuales de esa semana.
  */
@@ -382,7 +344,7 @@ export function buildWeeklySupervisionSchedule(
   const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
   const todayKey = formatYmd(referenceDate);
 
-  // 1. Filtrar obras elegibles: SIN fechaSupervision y CON fechaTerminoCampo (no CANCELADA ni CAPITALIZADA)
+  // 1. Filtrar obras elegibles: ÚNICAMENTE con fechaTerminoCampo y sin fechaSupervision (no CANCELADA ni CAPITALIZADA)
   const eligibleObras = (allObras || []).filter((obra) => {
     const hasSupervision = Boolean(obra.fechaSupervision && String(obra.fechaSupervision).trim() !== '');
     if (hasSupervision) return false;
@@ -396,34 +358,22 @@ export function buildWeeklySupervisionSchedule(
     }
 
     const hasTerminoCampo = Boolean(obra.fechaTerminoCampo && String(obra.fechaTerminoCampo).trim() !== '');
-    if (hasTerminoCampo) {
-      return true;
-    }
-
-    if (config.includeEnProceso && obra.estatus === 'ASIGNADA') {
-      return true;
-    }
-
-    return false;
+    return hasTerminoCampo;
   });
 
   // 2. Enriquecer con coordenadas, días desde término en campo y urgencia
   const allCandidates: SupervisionObraItem[] = eligibleObras
     .map((obra) => {
       const coords = parseValidCoords(obra);
-      const hasTerminoCampo = Boolean(obra.fechaTerminoCampo && String(obra.fechaTerminoCampo).trim() !== '');
-      const diasSinSupervisar = hasTerminoCampo ? calculateDiasSinSupervisar(obra, referenceDate) : null;
-      const diasParaVencerse = calculateDiasParaVencerse(obra, referenceDate);
+      const diasSinSupervisar = calculateDiasSinSupervisar(obra, referenceDate);
 
       return {
         obra,
         lat: coords.lat,
         lng: coords.lng,
         hasGps: coords.hasGps,
-        hasTerminoCampo,
         diasSinSupervisar,
-        diasParaVencerse,
-        urgency: getUrgencyLevel(diasSinSupervisar, diasParaVencerse),
+        urgency: getUrgencyLevel(diasSinSupervisar),
         stopOrder: 0,
         distanceFromPrevKm: null,
         distanceSource: null,
@@ -513,7 +463,6 @@ export function buildWeeklySupervisionSchedule(
     }
 
     if (bestDay === null) {
-      // Si ninguna tenía distancia finita pero hay día con espacio (ej. obra sin municipio ni GPS), asignar al día con menos obras
       let fallbackDay: DayOfWeekIndex | null = null;
       let minLen = Number.POSITIVE_INFINITY;
       for (const dayIdx of orderedActiveDays) {
@@ -524,7 +473,7 @@ export function buildWeeklySupervisionSchedule(
         }
       }
       if (fallbackDay === null) {
-        break; // Capacidad semanal llena; el resto pasa a overflow (próxima semana)
+        break;
       }
       bestDay = fallbackDay;
     }

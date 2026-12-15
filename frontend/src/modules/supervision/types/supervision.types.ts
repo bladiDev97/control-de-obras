@@ -12,10 +12,8 @@ export interface SupervisionObraItem {
   lat: number | null;
   lng: number | null;
   hasGps: boolean;
-  hasTerminoCampo: boolean;
-  /** Días transcurridos desde fechaTerminoCampo sin supervisar (null si aún está en proceso) */
-  diasSinSupervisar: number | null;
-  diasParaVencerse: number;
+  /** Días transcurridos desde fechaTerminoCampo sin supervisar */
+  diasSinSupervisar: number;
   urgency: UrgencyLevel;
   stopOrder: number;
   distanceFromPrevKm: number | null;
@@ -43,7 +41,6 @@ export interface SupervisionConfig {
   activeDays: DayOfWeekIndex[];
   radiusKm: number;
   maxPerDay: number;
-  includeEnProceso: boolean;
 }
 
 export interface WeeklyScheduleResult {

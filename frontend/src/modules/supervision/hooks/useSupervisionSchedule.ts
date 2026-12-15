@@ -38,7 +38,6 @@ function loadStoredConfig(zonaKey: string): SupervisionConfig {
         typeof parsed.maxPerDay === 'number' && parsed.maxPerDay >= 1 && parsed.maxPerDay <= 12
           ? parsed.maxPerDay
           : DEFAULT_SUPERVISION_CONFIG.maxPerDay,
-      includeEnProceso: Boolean(parsed.includeEnProceso),
     };
   } catch {
     return DEFAULT_SUPERVISION_CONFIG;
@@ -163,10 +162,6 @@ export function useSupervisionSchedule() {
     setConfig((prev) => ({ ...prev, maxPerDay }));
   }, []);
 
-  const setIncludeEnProceso = useCallback((includeEnProceso: boolean) => {
-    setConfig((prev) => ({ ...prev, includeEnProceso }));
-  }, []);
-
   const moveObraToDay = useCallback((obraId: string, dayIndex: DayOfWeekIndex) => {
     setManualOverrides((prev) => ({
       ...prev,
@@ -236,7 +231,6 @@ export function useSupervisionSchedule() {
     toggleActiveDay,
     setRadiusKm,
     setMaxPerDay,
-    setIncludeEnProceso,
     moveObraToDay,
     resetWeekOverrides,
     markAsSupervised,
