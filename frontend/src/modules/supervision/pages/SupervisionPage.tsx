@@ -1002,7 +1002,7 @@ export default function SupervisionPage() {
                       }),
                 }}
               >
-                {showWeekend ? 'Fin de semana: Sí' : '+ Fin de semana'}
+                {showWeekend ? 'Fin de semana: Sí' : 'Fin de semana: No'}
               </Button>
             </Tooltip>
 

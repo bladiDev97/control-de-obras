@@ -406,43 +406,154 @@ export function buildWeeklySupervisionSchedule(
   const maxPerDay = Math.max(1, config.maxPerDay);
   const radiusKm = Math.max(1, config.radiusKm);
 
-  // 5. Clustering geográfico por día activo (Obra Ancla con mayor rezago + obras cercanas dentro del radio)
-  for (const dayIdx of orderedActiveDays) {
+  // 5. Clustering natural primero (Haversine GPS + respaldo población/municipio/área)
+  //    y luego reparto equilibrado entre TODOS los días activos (5 días Lun-Vie o 7 días con fin de semana).
+  const targetDayCount = orderedActiveDays.length;
+  const manualDays = orderedActiveDays.filter((d) => buckets.get(d)!.length > 0);
+  const freeActiveDays = orderedActiveDays.filter((d) => buckets.get(d)!.length === 0);
+
+  // 5a. Completar primero días que ya tienen obras movidas manualmente si hay vecinas dentro del radio
+  for (const dayIdx of manualDays) {
     const bucket = buckets.get(dayIdx)!;
-    if (unassigned.length === 0) break;
-
-    if (bucket.length === 0 && bucket.length < maxPerDay) {
-      bucket.push(unassigned.shift()!);
-    }
-
     while (bucket.length < maxPerDay && unassigned.length > 0) {
-      let bestCandidateIdx = -1;
+      let bestIdx = -1;
+      let bestScore = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < unassigned.length; i++) {
+        const prox = distanceToGroup(unassigned[i], bucket);
+        if (prox.km <= radiusKm) {
+          const bonus = unassigned[i].urgency === 'CRITICA' ? -2 : 0;
+          if (prox.km + bonus < bestScore) {
+            bestScore = prox.km + bonus;
+            bestIdx = i;
+          }
+        }
+      }
+      if (bestIdx === -1) break;
+      bucket.push(unassigned.splice(bestIdx, 1)[0]);
+    }
+  }
+
+  // 5b. Para las obras restantes, formar clusters geográficos puros (sin mezclar municipios lejanos)
+  const freeDayCount = freeActiveDays.length;
+  const maxFreeCapacity = freeDayCount * maxPerDay;
+  const poolForFreeDays = unassigned.splice(0, maxFreeCapacity);
+  const naturalClusters: SupervisionObraItem[][] = [];
+
+  // Tope natural por cluster: si hay más días libres que clusters esperados, evitar clusters sobredimensionados
+  const idealClusterSize =
+    freeDayCount > 0
+      ? Math.max(1, Math.min(maxPerDay, Math.ceil(poolForFreeDays.length / freeDayCount)))
+      : maxPerDay;
+
+  const clusterPool = [...poolForFreeDays];
+  while (clusterPool.length > 0) {
+    const seed = clusterPool.shift()!;
+    const group: SupervisionObraItem[] = [seed];
+
+    // Jalar vecinas cercanas (dentro de radiusKm) hasta maxPerDay
+    while (group.length < maxPerDay && clusterPool.length > 0) {
+      let bestIdx = -1;
       let bestScore = Number.POSITIVE_INFINITY;
 
-      for (let i = 0; i < unassigned.length; i++) {
-        const candidate = unassigned[i];
-        const prox = distanceToGroup(candidate, bucket);
+      for (let i = 0; i < clusterPool.length; i++) {
+        const candidate = clusterPool[i];
+        const prox = distanceToGroup(candidate, group);
         if (prox.km <= radiusKm) {
-          const urgencyBonus = candidate.urgency === 'CRITICA' ? -4 : candidate.urgency === 'ALTA' ? -1.5 : 0;
+          const urgencyBonus = candidate.urgency === 'CRITICA' ? -2 : candidate.urgency === 'ALTA' ? -0.8 : 0;
           const score = prox.km + urgencyBonus;
           if (score < bestScore) {
             bestScore = score;
-            bestCandidateIdx = i;
+            bestIdx = i;
           }
         }
       }
 
-      if (bestCandidateIdx === -1) {
-        break;
-      }
-
-      bucket.push(unassigned.splice(bestCandidateIdx, 1)[0]);
+      if (bestIdx === -1) break;
+      group.push(clusterPool.splice(bestIdx, 1)[0]);
     }
+
+    naturalClusters.push(group);
   }
 
-  // 6. Segunda pasada: si quedaron obras sin asignar y todavía hay espacio en algún día activo,
-  // asignarlas al día activo geográficamente más cercano con espacio disponible
-  while (unassigned.length > 0) {
+  // 5c. Si hay MÁS clusters naturales que días libres, fusionar los dos clusters más pequeños/cercanos
+  //     que quepan dentro de maxPerDay
+  while (naturalClusters.length > freeDayCount && freeDayCount > 0) {
+    let bestMerge: { a: number; b: number; cost: number } | null = null;
+
+    for (let a = 0; a < naturalClusters.length; a++) {
+      for (let b = a + 1; b < naturalClusters.length; b++) {
+        if (naturalClusters[a].length + naturalClusters[b].length > maxPerDay) continue;
+        // Calcular distancia mínima entre clusters
+        let minDist = Number.POSITIVE_INFINITY;
+        for (const itemA of naturalClusters[a]) {
+          const d = distanceToGroup(itemA, naturalClusters[b]).km;
+          if (d < minDist) minDist = d;
+        }
+        // Si ninguno tiene distancia finita (sin GPS), preferir juntar los dos grupos más pequeños
+        const sizeSum = naturalClusters[a].length + naturalClusters[b].length;
+        const cost = Number.isFinite(minDist) ? minDist : 500 + sizeSum * 10;
+        if (!bestMerge || cost < bestMerge.cost) {
+          bestMerge = { a, b, cost };
+        }
+      }
+    }
+
+    if (!bestMerge) {
+      // Si no se puede fusionar respetando maxPerDay, mover elementos sobrantes al final para overflow
+      const smallestIdx = naturalClusters.reduce(
+        (minIdx, g, idx, arr) => (g.length < arr[minIdx].length ? idx : minIdx),
+        0,
+      );
+      const removed = naturalClusters.splice(smallestIdx, 1)[0];
+      unassigned.unshift(...removed);
+      break;
+    }
+
+    naturalClusters[bestMerge.a] = [
+      ...naturalClusters[bestMerge.a],
+      ...naturalClusters[bestMerge.b],
+    ];
+    naturalClusters.splice(bestMerge.b, 1);
+  }
+
+  // 5d. Si hay MENOS clusters que días libres (ej. al activar Fin de semana = 7 días),
+  //     dividir los clusters más grandes por cercanía interna para repartir las obras en TODOS los días activos
+  while (naturalClusters.length < freeDayCount && naturalClusters.some((g) => g.length > 1)) {
+    // Elegir el cluster más grande (desempatando por mayor dispersión interna)
+    let splitIdx = -1;
+    let maxLen = 1;
+    for (let i = 0; i < naturalClusters.length; i++) {
+      if (naturalClusters[i].length > maxLen) {
+        maxLen = naturalClusters[i].length;
+        splitIdx = i;
+      }
+    }
+    if (splitIdx === -1) break;
+
+    const group = naturalClusters[splitIdx];
+    const { ordered } = optimizeDayRoute(group);
+    const half = Math.ceil(ordered.length / 2);
+    const firstHalf = ordered.slice(0, half);
+    const secondHalf = ordered.slice(half);
+
+    naturalClusters.splice(splitIdx, 1, firstHalf, secondHalf);
+  }
+
+  // 5e. Ordenar clusters por mayor rezago en campo para asignar primero a Lunes -> Martes -> ...
+  naturalClusters.sort((gA, gB) => {
+    const maxA = Math.max(...gA.map((i) => i.diasSinSupervisar));
+    const maxB = Math.max(...gB.map((i) => i.diasSinSupervisar));
+    if (maxA !== maxB) return maxB - maxA;
+    return gB.length - gA.length;
+  });
+
+  // Asignar clusters a los días libres
+  for (let i = 0; i < freeActiveDays.length && i < naturalClusters.length; i++) {
+    buckets.get(freeActiveDays[i])!.push(...naturalClusters[i]);
+  }
+
+  // 6. Si aún quedaron obras en unassigned y hay algún espacio residual (en días manuales o libres < idealClusterSize/maxPerDay)
+  while (unassigned.length > 0 && targetDayCount > 0) {
     const candidate = unassigned[0];
     let bestDay: DayOfWeekIndex | null = null;
     let bestKm = Number.POSITIVE_INFINITY;
@@ -463,23 +574,21 @@ export function buildWeeklySupervisionSchedule(
     }
 
     if (bestDay === null) {
-      let fallbackDay: DayOfWeekIndex | null = null;
       let minLen = Number.POSITIVE_INFINITY;
       for (const dayIdx of orderedActiveDays) {
         const bucket = buckets.get(dayIdx)!;
         if (bucket.length < maxPerDay && bucket.length < minLen) {
           minLen = bucket.length;
-          fallbackDay = dayIdx;
+          bestDay = dayIdx;
         }
       }
-      if (fallbackDay === null) {
-        break;
-      }
-      bestDay = fallbackDay;
     }
 
+    if (bestDay === null) break;
     buckets.get(bestDay)!.push(unassigned.shift()!);
   }
+
+  void idealClusterSize;
 
   // 7. Construir DaySchedule final con ruta optimizada (Nearest Neighbor) y enlace Google Maps
   let totalScheduled = 0;

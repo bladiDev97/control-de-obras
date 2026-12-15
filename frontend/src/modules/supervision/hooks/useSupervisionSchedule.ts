@@ -14,7 +14,7 @@ import {
   WeeklyScheduleResult,
 } from '../types/supervision.types';
 
-const CONFIG_STORAGE_PREFIX = 'supervision_config_v1_';
+const CONFIG_STORAGE_PREFIX = 'supervision_config_v2_';
 const OVERRIDES_STORAGE_PREFIX = 'supervision_overrides_v1_';
 
 function loadStoredConfig(zonaKey: string): SupervisionConfig {
