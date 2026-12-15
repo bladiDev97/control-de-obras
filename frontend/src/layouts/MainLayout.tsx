@@ -20,6 +20,7 @@ import {
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import MenuIcon from '@mui/icons-material/Menu';
 import AssignmentIcon from '@mui/icons-material/Assignment';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import BookIcon from '@mui/icons-material/Book';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
@@ -36,6 +37,7 @@ const drawerWidth = 280;
 
 const baseMenuItems = [
   { label: 'Obras', path: '/obras', icon: <AssignmentIcon /> },
+  { label: 'Calendario Supervisión', path: '/supervision', icon: <CalendarMonthIcon /> },
   { label: 'Bitácoras', path: '/bitacoras', icon: <BookIcon /> },
   { label: 'Capitalización', path: '/capitalizacion', icon: <AttachMoneyIcon /> },
   { label: 'Contratos (Finanzas)', path: '/contratos', icon: <AccountBalanceWalletIcon /> },

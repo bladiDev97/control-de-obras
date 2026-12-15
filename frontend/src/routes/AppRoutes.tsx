@@ -11,6 +11,7 @@ import ContratoDetailPage from '../modules/contratos/pages/ContratoDetailPage';
 import PersonalPage from '../modules/personal/pages/PersonalPage';
 import { ConfiguracionPage } from '../modules/configuracion/pages/ConfiguracionPage';
 import MapaPage from '../modules/mapa/pages/MapaPage';
+import SupervisionPage from '../modules/supervision/pages/SupervisionPage';
 import LoginPage from '../modules/auth/pages/LoginPage';
 import UsuariosPage from '../modules/auth/pages/UsuariosPage';
 import { ProtectedRoute } from '../modules/auth/components/ProtectedRoute';
@@ -30,6 +31,7 @@ export default function AppRoutes() {
       >
         <Route index element={<Navigate to="/obras" replace />} />
         <Route path="obras" element={<ObrasPage />} />
+        <Route path="supervision" element={<SupervisionPage />} />
         <Route path="bitacoras" element={<BitacorasPage />} />
         <Route path="capitalizacion" element={<CapitalizacionPage />} />
         <Route path="contratos" element={<ContratosPage />} />
