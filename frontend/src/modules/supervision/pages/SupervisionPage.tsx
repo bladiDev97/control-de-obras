@@ -37,11 +37,9 @@ import DirectionsIcon from '@mui/icons-material/Directions';
 import PlaceIcon from '@mui/icons-material/Place';
 import RouteIcon from '@mui/icons-material/Route';
 import TuneIcon from '@mui/icons-material/Tune';
-import MapIcon from '@mui/icons-material/Map';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import { useSupervisionSchedule } from '../hooks/useSupervisionSchedule';
-import { SupervisionRouteMap } from '../components/SupervisionRouteMap';
 import { DAY_META, formatYmd } from '../services/supervisionAlgorithm';
 import {
   DayOfWeekIndex,
@@ -96,8 +94,6 @@ export default function SupervisionPage() {
     refresh,
   } = useSupervisionSchedule();
 
-  const [selectedMapDay, setSelectedMapDay] = useState<DayOfWeekIndex | 'ALL'>('ALL');
-  const [showMap, setShowMap] = useState<boolean>(true);
   const [showFilters, setShowFilters] = useState<boolean>(true);
 
   const [supervisingItem, setSupervisingItem] = useState<SupervisionObraItem | null>(null);
@@ -145,19 +141,13 @@ export default function SupervisionPage() {
   };
 
   const renderDayCard = (day: DaySchedule) => {
-    const isMapFocused = selectedMapDay === day.dayIndex;
-
     return (
       <Paper
         key={day.dayKey}
         elevation={0}
         sx={{
           borderRadius: 3,
-          border: day.isToday
-            ? `2px solid ${day.color}`
-            : isMapFocused
-              ? `2px solid ${day.color}`
-              : '1px solid #e2e8f0',
+          border: day.isToday ? `2px solid ${day.color}` : '1px solid #e2e8f0',
           bgcolor: day.isWeekend && !day.isActiveForAuto && day.items.length === 0 ? '#f8fafc' : '#ffffff',
           display: 'flex',
           flexDirection: 'column',
@@ -173,15 +163,10 @@ export default function SupervisionPage() {
 
         {/* Encabezado del día */}
         <Box
-          onClick={() =>
-            setSelectedMapDay((prev) => (prev === day.dayIndex ? 'ALL' : day.dayIndex))
-          }
           sx={{
             px: 1.75,
             py: 1.4,
             borderBottom: '1px solid #f1f5f9',
-            cursor: 'pointer',
-            bgcolor: isMapFocused ? `${day.color}0D` : 'transparent',
           }}
         >
           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
@@ -740,25 +725,14 @@ export default function SupervisionPage() {
             </Typography>
           </Stack>
 
-          <Stack direction="row" spacing={1}>
-            <Button
-              size="small"
-              variant="text"
-              startIcon={<MapIcon />}
-              onClick={() => setShowMap((v) => !v)}
-              sx={{ textTransform: 'none', fontWeight: 700, color: '#334155' }}
-            >
-              {showMap ? 'Ocultar mapa' : 'Mostrar mapa'}
-            </Button>
-            <Button
-              size="small"
-              variant="text"
-              onClick={() => setShowFilters((v) => !v)}
-              sx={{ textTransform: 'none', fontWeight: 700, color: '#008E60' }}
-            >
-              {showFilters ? 'Ocultar ajustes' : 'Mostrar ajustes'}
-            </Button>
-          </Stack>
+          <Button
+            size="small"
+            variant="text"
+            onClick={() => setShowFilters((v) => !v)}
+            sx={{ textTransform: 'none', fontWeight: 700, color: '#008E60' }}
+          >
+            {showFilters ? 'Ocultar ajustes' : 'Mostrar ajustes'}
+          </Button>
         </Box>
 
         <Collapse in={showFilters}>
@@ -865,17 +839,6 @@ export default function SupervisionPage() {
               ¡Excelente! No hay obras pendientes sin fecha de supervisión con los filtros actuales.
             </Alert>
           )}
-
-          {/* Mapa interactivo de rutas */}
-          <Collapse in={showMap} unmountOnExit={false}>
-            <Box sx={{ mb: 3 }}>
-              <SupervisionRouteMap
-                days={schedule.days}
-                selectedDayIndex={selectedMapDay}
-                onSelectDay={setSelectedMapDay}
-              />
-            </Box>
-          </Collapse>
 
           {/* Calendario Lunes a Viernes (5 columnas en escritorio) */}
           <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
