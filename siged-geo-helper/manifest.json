@@ -1,18 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Control de Obras → SIGED Geo Helper",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Recibe coordenadas desde Control de Obras y las ingresa automáticamente en Búsqueda Avanzada del Visualizador RGD (SIGED).",
-  "permissions": ["tabs"],
-  "host_permissions": ["https://siged.cfe.mx/viewer*"],
+  "permissions": ["tabs", "storage", "scripting"],
+  "host_permissions": ["https://siged.cfe.mx/*"],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": ["https://siged.cfe.mx/viewer*"],
+      "matches": ["https://siged.cfe.mx/*"],
       "js": ["content.js"],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ]
 }
