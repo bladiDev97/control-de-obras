@@ -1,5 +1,14 @@
 export const avisoService = {
-  getAvisoHtml(fecha: string, ubicacion: string, horario: string, telefono: string, forPrint: boolean = false) {
+  getAvisoHtml(
+    fecha: string,
+    ubicacion: string,
+    horario: string,
+    telefono: string,
+    forPrint: boolean = false,
+    horarioFontScale: number = 100
+  ) {
+    const horarioScaleMultiplier = Math.max(0.4, Math.min(2, horarioFontScale / 100));
+    const horarioOverflow = horarioScaleMultiplier > 1 ? 'visible' : 'hidden';
     return `
       <html>
         <head>
@@ -93,7 +102,8 @@ export const avisoService = {
               align-items: center; 
               justify-content: center; 
               text-align: center; 
-              overflow: hidden;
+              overflow: ${horarioOverflow};
+              line-height: 1.1;
             }
 
             .text-telefono {
@@ -171,6 +181,7 @@ export const avisoService = {
           <script>
             // Función mágica para hacer que el texto se encoja proporcionalmente y sincronice con el clon
             function autoScaleText() {
+              const horarioMultiplier = ${horarioScaleMultiplier.toFixed(3)};
               // Solo analizamos las cajas originales (no los clones)
               const originalBoxes = document.querySelectorAll('.flyer-container:not(.flyer-clone) .text-box');
               originalBoxes.forEach(box => {
@@ -180,11 +191,16 @@ export const avisoService = {
                     currentScale -= 0.05;
                     box.style.setProperty('--scale-factor', currentScale);
                   }
+                  const finalScale = box.classList.contains('text-horario')
+                    ? Math.max(0.25, currentScale * horarioMultiplier)
+                    : currentScale;
+                  box.style.setProperty('--scale-factor', finalScale.toFixed(3));
+
                   // Copiamos el mismo factor de escala a los elementos clonados
                   const classList = Array.from(box.classList).filter(c => c !== 'text-box').join('.');
                   if (classList) {
                     const clones = document.querySelectorAll('.flyer-clone .' + classList);
-                    clones.forEach(clone => clone.style.setProperty('--scale-factor', currentScale));
+                    clones.forEach(clone => clone.style.setProperty('--scale-factor', finalScale.toFixed(3)));
                   }
                 }
               });
@@ -211,7 +227,13 @@ export const avisoService = {
     `;
   },
 
-  generarAvisoSuspension(fecha: string, ubicacion: string, horario: string, telefono: string) {
+  generarAvisoSuspension(
+    fecha: string,
+    ubicacion: string,
+    horario: string,
+    telefono: string,
+    horarioFontScale: number = 100
+  ) {
     // Creamos un iframe invisible en lugar de abrir una pestaña nueva
     const iframe = document.createElement('iframe');
     iframe.style.position = 'absolute';
@@ -223,7 +245,7 @@ export const avisoService = {
 
     document.body.appendChild(iframe);
 
-    const htmlContent = this.getAvisoHtml(fecha, ubicacion, horario, telefono, true);
+    const htmlContent = this.getAvisoHtml(fecha, ubicacion, horario, telefono, true, horarioFontScale);
 
     const doc = iframe.contentWindow?.document;
     if (doc) {
