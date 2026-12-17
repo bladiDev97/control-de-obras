@@ -41,15 +41,16 @@ export const AvisoSuspensionTab: React.FC = () => {
       <Grid item xs={12} md={5}>
         <Box sx={{ 
           backgroundColor: 'white', 
-          p: 4, 
+          p: { xs: 2.5, md: 3 }, 
           borderRadius: 2, 
           boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
           height: { xs: 'auto', md: 'calc(100vh - 130px)' },
+          overflowY: 'auto',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'center'
         }}>
-          <Grid container spacing={3}>
+          <Grid container spacing={2}>
             <Grid item xs={12}>
               <TextField
                 fullWidth
@@ -85,71 +86,72 @@ export const AvisoSuspensionTab: React.FC = () => {
                 onChange={(e) => setHorario(e.target.value)}
                 helperText="Ej: 10:00 a 17:00 horas."
               />
-              <Box
+              <Stack
+                direction="row"
+                alignItems="center"
+                spacing={1}
                 sx={{
-                  mt: 1,
-                  px: 1.5,
-                  py: 0.75,
+                  mt: 0.75,
+                  px: 1.25,
+                  py: 0.4,
                   borderRadius: 1.5,
                   bgcolor: '#f8fafc',
                   border: '1px solid #e2e8f0',
                 }}
               >
-                <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 0.25 }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569' }}>
-                    Tamaño de fuente (Horario)
-                  </Typography>
-                  <Tooltip title={horarioFontScale !== 100 ? 'Clic para restablecer a 100%' : 'Tamaño original'}>
-                    <Chip
-                      size="small"
-                      label={`${horarioFontScale}%`}
-                      onClick={() => setHorarioFontScale(100)}
-                      sx={{
-                        height: 20,
-                        fontSize: '0.7rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                        bgcolor: horarioFontScale === 100 ? '#e2e8f0' : '#dcfce7',
-                        color: horarioFontScale === 100 ? '#334155' : '#166534',
-                      }}
-                    />
-                  </Tooltip>
-                </Stack>
-                <Stack direction="row" alignItems="center" spacing={1}>
-                  <Tooltip title="Reducir fuente">
-                    <IconButton
-                      size="small"
-                      onClick={() => setHorarioFontScale((v) => Math.max(50, v - 5))}
-                      disabled={horarioFontScale <= 50}
-                    >
-                      <TextDecreaseIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                  <Slider
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                  Fuente:
+                </Typography>
+                <Tooltip title="Reducir fuente">
+                  <IconButton
                     size="small"
-                    min={50}
-                    max={180}
-                    step={5}
-                    value={horarioFontScale}
-                    onChange={(_e, val) => setHorarioFontScale(typeof val === 'number' ? val : val[0])}
-                    aria-label="Tamaño de fuente de Horario de Suspensión"
-                    sx={{ color: '#00a650' }}
+                    onClick={() => setHorarioFontScale((v) => Math.max(50, v - 5))}
+                    disabled={horarioFontScale <= 50}
+                    sx={{ p: 0.35 }}
+                  >
+                    <TextDecreaseIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Slider
+                  size="small"
+                  min={50}
+                  max={180}
+                  step={5}
+                  value={horarioFontScale}
+                  onChange={(_e, val) => setHorarioFontScale(typeof val === 'number' ? val : val[0])}
+                  aria-label="Tamaño de fuente de Horario de Suspensión"
+                  sx={{ color: '#00a650', flex: 1 }}
+                />
+                <Tooltip title="Aumentar fuente">
+                  <IconButton
+                    size="small"
+                    onClick={() => setHorarioFontScale((v) => Math.min(180, v + 5))}
+                    disabled={horarioFontScale >= 180}
+                    sx={{ p: 0.35 }}
+                  >
+                    <TextIncreaseIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title={horarioFontScale !== 100 ? 'Clic para restablecer a 100%' : 'Tamaño original'}>
+                  <Chip
+                    size="small"
+                    label={`${horarioFontScale}%`}
+                    onClick={() => setHorarioFontScale(100)}
+                    sx={{
+                      height: 20,
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      bgcolor: horarioFontScale === 100 ? '#e2e8f0' : '#dcfce7',
+                      color: horarioFontScale === 100 ? '#334155' : '#166534',
+                    }}
                   />
-                  <Tooltip title="Aumentar fuente">
-                    <IconButton
-                      size="small"
-                      onClick={() => setHorarioFontScale((v) => Math.min(180, v + 5))}
-                      disabled={horarioFontScale >= 180}
-                    >
-                      <TextIncreaseIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                </Stack>
-              </Box>
+                </Tooltip>
+              </Stack>
             </Grid>
           </Grid>
 
-          <Box sx={{ mt: 4, display: 'flex', justifyContent: 'center' }}>
+          <Box sx={{ mt: 3, display: 'flex', justifyContent: 'center' }}>
             <Button
               fullWidth
               variant="contained"
