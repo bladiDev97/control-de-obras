@@ -13,6 +13,7 @@ import BusinessIcon from '@mui/icons-material/Business';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import PersonIcon from '@mui/icons-material/Person';
 import CancelIcon from '@mui/icons-material/Cancel';
+import EngineeringIcon from '@mui/icons-material/Engineering';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { useObras } from '../hooks/useObras';
 import { obrasService, areasService } from '../services/obras.service';
@@ -51,6 +52,7 @@ export default function ObrasPage() {
   const [selected, setSelected] = useState<Obra | null>(null);
   const [previewObra, setPreviewObra] = useState<Obra | null>(null);
   const [cancelConfirmObra, setCancelConfirmObra] = useState<Obra | null>(null);
+  const [oymConfirmObra, setOymConfirmObra] = useState<Obra | null>(null);
   const [terminarForm, setTerminarForm] = useState<{
     fechaTerminoCampo: string;
     fechaFinConstruccion: string;
@@ -564,6 +566,29 @@ export default function ObrasPage() {
       console.error('Error cancelando obra:', err);
       const msg = err.response?.data?.message || err.message || 'Error inesperado al cancelar la obra.';
       alert(`No se pudo cancelar la obra:\n${Array.isArray(msg) ? msg.join(', ') : msg}`);
+      await refetch();
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleConfirmClasificarOym = async () => {
+    if (!oymConfirmObra) return;
+    const obra = oymConfirmObra;
+    setOymConfirmObra(null);
+    setPreviewObra(null);
+
+    setProcessingTitle('Clasificando como OyM');
+    setProcessingSubtitle(`Clasificando ${obra.solicitudPo || obra.obra || 'la obra'} como OyM... Por favor espere.`);
+    setIsProcessing(true);
+
+    try {
+      await obrasService.clasificarOym(obra.id);
+      await refetch();
+    } catch (err: any) {
+      console.error('Error clasificando obra como OyM:', err);
+      const msg = err.response?.data?.message || err.message || 'Error inesperado al clasificar la obra como OyM.';
+      alert(`No se pudo clasificar la obra como OyM:\n${Array.isArray(msg) ? msg.join(', ') : msg}`);
       await refetch();
     } finally {
       setIsProcessing(false);
@@ -2014,6 +2039,25 @@ export default function ObrasPage() {
                     Reactivar Obra
                   </Button>
                 )}
+
+                <Button
+                  onClick={() => {
+                    setOymConfirmObra(previewObra);
+                  }}
+                  variant="contained"
+                  style={{
+                    backgroundColor: '#b45309',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    borderRadius: '10px',
+                    padding: '8px 18px',
+                    textTransform: 'none',
+                    boxShadow: '0 2px 4px rgba(180, 83, 9, 0.25)',
+                  }}
+                  startIcon={<EngineeringIcon />}
+                >
+                  Clasificar como OyM
+                </Button>
               </div>
 
               <Button
@@ -2104,6 +2148,79 @@ export default function ObrasPage() {
             startIcon={<CancelIcon />}
           >
             Sí, Cancelar Obra
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog de Confirmación para Clasificar como OyM */}
+      <Dialog
+        open={!!oymConfirmObra}
+        onClose={() => setOymConfirmObra(null)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{
+          style: {
+            borderRadius: '16px',
+            padding: '8px',
+          },
+        }}
+      >
+        <DialogTitle style={{ fontWeight: 800, color: '#b45309', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <EngineeringIcon style={{ color: '#b45309' }} />
+          Clasificar como OyM
+        </DialogTitle>
+        <DialogContent>
+          <Typography style={{ fontSize: '0.92rem', color: '#334155', lineHeight: 1.5 }}>
+            ¿Está seguro de que desea clasificar la obra{' '}
+            <strong style={{ color: '#0f172a' }}>{oymConfirmObra?.solicitudPo}</strong> como <strong>OyM</strong>?
+          </Typography>
+          <div
+            style={{
+              marginTop: '12px',
+              padding: '12px',
+              backgroundColor: '#fef3c7',
+              borderRadius: '8px',
+              border: '1px solid #fcd34d',
+              fontSize: '0.8rem',
+              color: '#92400e',
+            }}
+          >
+            ⚠️ <strong>Al clasificar esta obra como OyM:</strong>
+            <ul style={{ margin: '6px 0 0 0', paddingLeft: '18px' }}>
+              <li><strong>No se eliminará</strong> de la base de datos (se conserva su registro clasificado).</li>
+              <li>Dejará de aparecer en <strong>Control de Obras</strong> y en <strong>todos los módulos</strong>.</li>
+              <li>Permanecerá oculta incluso si se vuelve a importar un archivo de Excel.</li>
+            </ul>
+          </div>
+        </DialogContent>
+        <DialogActions style={{ padding: '12px 20px', gap: '8px' }}>
+          <Button
+            onClick={() => setOymConfirmObra(null)}
+            variant="outlined"
+            style={{
+              color: '#64748b',
+              borderColor: '#cbd5e1',
+              borderRadius: '8px',
+              textTransform: 'none',
+              fontWeight: 600,
+            }}
+          >
+            Volver
+          </Button>
+          <Button
+            onClick={handleConfirmClasificarOym}
+            variant="contained"
+            style={{
+              backgroundColor: '#b45309',
+              color: '#ffffff',
+              borderRadius: '8px',
+              textTransform: 'none',
+              fontWeight: 700,
+              boxShadow: '0 2px 4px rgba(180, 83, 9, 0.25)',
+            }}
+            startIcon={<EngineeringIcon />}
+          >
+            Sí, Clasificar como OyM
           </Button>
         </DialogActions>
       </Dialog>

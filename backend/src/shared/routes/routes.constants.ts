@@ -21,6 +21,7 @@ export const Routes = {
     Update: 'update',
     Terminar: ':id/terminar',
     Cancelar: ':id/cancelar',
+    ClasificarOym: ':id/clasificar-oym',
     Asignar: ':id/asignar',
     Importar: 'importar',
     Bitacoras: ':id/bitacoras',

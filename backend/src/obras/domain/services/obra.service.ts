@@ -62,6 +62,7 @@ export class ObraService {
 
   /** Helper to determine if an Obra is assigned */
   public isObraAsignada(obra: IObra): boolean {
+    if (obra.clasificacionOym) return false;
     if (obra.estatus === 'CANCELADA') return false;
     if (!obra.at || obra.at.trim() === '') return false;
     const calculatedEstatus = this.determineEstatus(obra);
@@ -122,7 +123,8 @@ export class ObraService {
       this.obraRepository.obraListAll(pk),
       this.contratoRepository.contratoListAll(pk),
     ]);
-    const obras: IObra[] = rawObras;
+    // Excluir obras clasificadas como OyM de todos los módulos (se conservan intactas en DynamoDB)
+    const obras: IObra[] = rawObras.filter((o) => !o.clasificacionOym);
     const contractMap = new Map((contracts || []).map((c) => [c.sk?.replace('contrato#', ''), c]));
 
     return obras.map((obra) => {
@@ -388,6 +390,33 @@ export class ObraService {
 
     const updated = await this.obraRepository.obraUpdate(updatedData);
     this.logger.log(`[OBRA_CANCELADA] Obra ${sk} has been set to CANCELADA with fechaCancelacion=${updatedData.fechaCancelacion}.`);
+    return {
+      ...updated,
+      id: cleanId,
+    };
+  }
+
+  /** Clasificar Obra como OyM (no se elimina de DynamoDB, solo se oculta en todos los módulos) */
+  public async clasificarOym(pk: string, id: string): Promise<IObra> {
+    const cleanId = decodeURIComponent(id);
+    const sk = cleanId.startsWith('obra#') ? cleanId : `obra#${cleanId}`;
+    const keys: IGeneric = { pk, sk };
+    const existing = await this.obraRepository.obraDetail(keys);
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const updatedData: IObra = {
+      ...existing,
+      pk,
+      sk,
+      clasificacionOym: true,
+      fechaClasificacionOym: existing?.fechaClasificacionOym || todayStr,
+    };
+    if (updatedData.oficioConsecutivo != null) {
+      delete updatedData.oficioConsecutivo;
+    }
+
+    const updated = await this.obraRepository.obraUpdate(updatedData);
+    this.logger.log(`[OBRA_OYM] Obra ${sk} clasificada como OyM con fechaClasificacionOym=${updatedData.fechaClasificacionOym}.`);
     return {
       ...updated,
       id: cleanId,
@@ -1591,6 +1620,8 @@ export class ObraService {
           fechaSupervision: existing?.fechaSupervision || '',
           oficioConsecutivo: existing?.oficioConsecutivo,
           diasObraAPORTACIONES: existing?.diasObraAPORTACIONES,
+          clasificacionOym: existing?.clasificacionOym,
+          fechaClasificacionOym: existing?.fechaClasificacionOym,
 
           estatus: existing?.estatus || 'PENDIENTE',
         };
@@ -1821,7 +1852,7 @@ export class ObraService {
   }
 
   private async executeResequence(pk: string): Promise<IObra[]> {
-    const rawObras = await this.obraRepository.obraListAll(pk);
+    const rawObras = (await this.obraRepository.obraListAll(pk)).filter((o) => !o.clasificacionOym);
     const resultObras: IObra[] = [];
 
     // Group obras by normalized effective year
@@ -2034,7 +2065,7 @@ export class ObraService {
       isClean: boolean;
     }>;
   }> {
-    const rawObras = await this.obraRepository.obraListAll(pk);
+    const rawObras = (await this.obraRepository.obraListAll(pk)).filter((o) => !o.clasificacionOym);
     const unassignedWithConsecutivo: string[] = [];
     const assignedByYear = new Map<string, IObra[]>();
 

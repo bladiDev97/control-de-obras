@@ -328,6 +328,24 @@ export class ObraController {
     });
   }
 
+  /** Clasificar Obra como OyM (oculta en todos los módulos sin eliminar de DynamoDB) */
+  @Patch([Routes.Obras.ClasificarOym, ':id/:year/clasificar-oym'])
+  @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })
+  public async clasificarOym(
+    @Res({ passthrough: true }) response: Response,
+    @TenantPk() pk: string,
+    @Param('id') id: string,
+    @Param('year') year?: string,
+  ): Promise<any> {
+    const resolvedId = year ? (id + '/' + year) : id;
+    const result = await this.obraService.clasificarOym(pk, resolvedId);
+    response.status(HttpStatus.OK);
+    return new JsonResponse({
+      data: result,
+      message: 'Obra clasificada como OyM exitosamente',
+    });
+  }
+
   /** Asignar Obra */
   @Patch([Routes.Obras.Asignar, ':id/:year/asignar'])
   @ApiParam({ name: 'id', required: true, description: 'ID of the Obra' })

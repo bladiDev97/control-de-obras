@@ -15,6 +15,8 @@ export const obrasService = {
     api.patch<ApiResponse<any>>(`/obras/${encodeURIComponent(id)}/terminar`, { fechaTerminoCampo, fechaFinConstruccion }).then((r) => r.data.data),
   cancelar: (id: string) =>
     api.patch<ApiResponse<any>>(`/obras/${encodeURIComponent(id)}/cancelar`).then((r) => r.data.data),
+  clasificarOym: (id: string) =>
+    api.patch<ApiResponse<Obra>>(`/obras/${encodeURIComponent(id)}/clasificar-oym`).then((r) => r.data.data),
 
   asignar: async (id: string, data: Partial<Obra>, planoPdf?: File) => {
     const finalPayload: Partial<Obra> = { ...data };

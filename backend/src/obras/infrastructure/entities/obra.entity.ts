@@ -146,5 +146,11 @@ export class ObraEntity extends GenericEntity implements IObra {
   fechaCancelacion?: string;
 
   @Attribute()
+  clasificacionOym?: boolean;
+
+  @Attribute()
+  fechaClasificacionOym?: string;
+
+  @Attribute()
   estatus: 'PENDIENTE' | 'ASIGNADA' | 'TERMINADA' | 'CAPITALIZADA' | 'CANCELADA';
 }

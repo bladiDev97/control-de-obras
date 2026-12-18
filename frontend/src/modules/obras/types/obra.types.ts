@@ -44,6 +44,8 @@ export interface Obra {
   coordenadaX?: string;
   coordenadaY?: string;
   fechaCancelacion?: string;
+  clasificacionOym?: boolean;
+  fechaClasificacionOym?: string;
 
   estatus: 'PENDIENTE' | 'ASIGNADA' | 'TERMINADA' | 'CAPITALIZADA' | 'CANCELADA';
 }

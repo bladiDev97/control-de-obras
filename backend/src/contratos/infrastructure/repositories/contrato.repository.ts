@@ -103,6 +103,7 @@ export class ContratoRepository
     const obra = result.items.find(
       (o) =>
         !o.isDelete &&
+        !o.clasificacionOym &&
         (((o.at || '').trim().toUpperCase() === targetAt) ||
           ((o.solicitudPo || '').trim().toUpperCase() === targetAt) ||
           ((o.obra || '').trim().toUpperCase() === (body.obra || '').trim().toUpperCase())),
@@ -139,7 +140,7 @@ export class ContratoRepository
     );
 
     const matched = result.items.filter(
-      (item) => !item.isDelete && item.contrato && item.contrato.trim() === numeroContrato.trim(),
+      (item) => !item.isDelete && !item.clasificacionOym && item.contrato && item.contrato.trim() === numeroContrato.trim(),
     );
 
     return matched.map((item) => {
@@ -177,6 +178,7 @@ export class ContratoRepository
     const obra = result.items.find(
       (o) =>
         !o.isDelete &&
+        !o.clasificacionOym &&
         (((o.at || '').trim().toUpperCase() === targetAt) ||
           ((o.solicitudPo || '').trim().toUpperCase() === targetAt) ||
           ((o.obra || '').trim().toUpperCase() === (body.obra || '').trim().toUpperCase())),
@@ -245,7 +247,7 @@ export class ContratoRepository
     );
 
     const matched = result.items.filter(
-      (item) => !item.isDelete && item.contrato && item.contrato.trim() === numeroContrato.trim(),
+      (item) => !item.isDelete && !item.clasificacionOym && item.contrato && item.contrato.trim() === numeroContrato.trim(),
     );
 
     const allEstimaciones: any[] = [];
@@ -280,6 +282,7 @@ export class ContratoRepository
     const obra = result.items.find(
       (o) =>
         !o.isDelete &&
+        !o.clasificacionOym &&
         (((o.at || '').trim().toUpperCase() === targetAt) ||
           ((o.solicitudPo || '').trim().toUpperCase() === targetAt)),
     );
@@ -312,7 +315,7 @@ export class ContratoRepository
     );
 
     const matchedObras = result.items.filter(
-      (item) => !item.isDelete && item.contrato && item.contrato.trim() === numeroContrato.trim(),
+      (item) => !item.isDelete && !item.clasificacionOym && item.contrato && item.contrato.trim() === numeroContrato.trim(),
     );
 
     const numEstStr = String(numeroEstimacion || '').trim();

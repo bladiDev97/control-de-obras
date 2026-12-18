@@ -53,5 +53,7 @@ export interface IObra extends IGenericEntity {
   coordenadaY?: string;
   
   fechaCancelacion?: string;
+  clasificacionOym?: boolean;
+  fechaClasificacionOym?: string;
   estatus: 'PENDIENTE' | 'ASIGNADA' | 'TERMINADA' | 'CAPITALIZADA' | 'CANCELADA';
 }
