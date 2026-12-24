@@ -41,17 +41,25 @@ export const formatDateSpanish = (dateStr: string): string => {
   }
 };
 
+export const getLocalTodayIso = (): string => {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
 export const getFechaConciliacion = (
   fechaCapitalizacion?: string,
   fechaTerminoCampo?: string,
   usarRegla: boolean = true,
 ): string => {
   if (!usarRegla) {
-    // Si la regla está deshabilitada, aplica la fecha de hoy (día que se genera)
-    return new Date().toISOString().slice(0, 10);
+    // Si la regla está deshabilitada, aplica la fecha local de hoy (sin desfase UTC)
+    return getLocalTodayIso();
   }
 
-  if (!fechaCapitalizacion) return new Date().toISOString().slice(0, 10);
+  if (!fechaCapitalizacion) return getLocalTodayIso();
   if (!fechaTerminoCampo) return fechaCapitalizacion;
 
   try {

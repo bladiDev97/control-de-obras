@@ -37,7 +37,7 @@ import { AvisoSuspensionTab } from '../components/AvisoSuspensionTab';
 import { AvisoSuspensionMtTab } from '../components/AvisoSuspensionMtTab';
 import { EtiquetasTab } from '../components/EtiquetasTab';
 import { useEtiquetas } from '../hooks/useEtiquetas';
-import { getFechaConciliacion } from '../utils/reportesUtils';
+import { getFechaConciliacion, getLocalTodayIso } from '../utils/reportesUtils';
 
 export default function ReportesPage() {
   const [obras, setObras] = useState<Obra[]>([]);
@@ -204,7 +204,7 @@ export default function ReportesPage() {
   };
 
   const formatLongDate = (dateStr?: string) => {
-    if (!dateStr) dateStr = new Date().toISOString().slice(0, 10);
+    if (!dateStr) dateStr = getLocalTodayIso();
     try {
       // Remove any trailing dot or spaces and extract the date part
       const datePart = dateStr.split('T')[0].replace(/\.+$/, '').trim();
@@ -801,6 +801,8 @@ export default function ReportesPage() {
           setIncluirFirmaDigital={setIncluirFirmaDigital}
           supervisorFirmaUrl={supervisorFirmaUrl}
           adminFirmaUrl={adminFirmaUrl}
+          usarReglaFecha={usarReglaConciliacion}
+          setUsarReglaFecha={setUsarReglaConciliacion}
         />
       )}
       

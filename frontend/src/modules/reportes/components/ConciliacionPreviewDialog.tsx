@@ -58,6 +58,8 @@ interface ConciliacionPreviewDialogProps {
   setIncluirFirmaDigital?: (v: boolean) => void;
   supervisorFirmaUrl?: string;
   adminFirmaUrl?: string;
+  usarReglaFecha?: boolean;
+  setUsarReglaFecha?: (v: boolean) => void;
 }
 
 export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps> = ({
@@ -80,9 +82,13 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
   incluirFirmaDigital = false,
   setIncluirFirmaDigital,
   supervisorFirmaUrl,
-  adminFirmaUrl
+  adminFirmaUrl,
+  usarReglaFecha: externalUsarReglaFecha,
+  setUsarReglaFecha: externalSetUsarReglaFecha
 }) => {
-  const [usarReglaFecha, setUsarReglaFecha] = useState<boolean>(true);
+  const [localUsarReglaFecha, setLocalUsarReglaFecha] = useState<boolean>(true);
+  const usarReglaFecha = externalUsarReglaFecha !== undefined ? externalUsarReglaFecha : localUsarReglaFecha;
+  const setUsarReglaFecha = externalSetUsarReglaFecha ?? setLocalUsarReglaFecha;
 
   if (!previewData) return null;
 
@@ -359,12 +365,12 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           <Button
             size="small"
-            variant={usarReglaFecha ? "contained" : "outlined"}
-            color={usarReglaFecha ? "success" : "warning"}
+            variant="contained"
+            color={usarReglaFecha ? "success" : "primary"}
             onClick={() => setUsarReglaFecha(!usarReglaFecha)}
             sx={{ borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700, textTransform: 'none' }}
           >
-            {usarReglaFecha ? '⚡ Regla Fecha (+19d): ACTIVADA' : '📅 Usar Fecha de Hoy'}
+            {usarReglaFecha ? '⚡ Regla Fecha (+19d): ACTIVADA' : '📅 Fecha de Hoy: ACTIVADA'}
           </Button>
 
           {setIncluirFirmaDigital !== undefined && (

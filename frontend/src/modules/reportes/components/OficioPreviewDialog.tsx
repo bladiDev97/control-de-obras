@@ -15,7 +15,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import PrintIcon from '@mui/icons-material/Print';
 import { ConfiguracionFirmas } from './ConfiguracionFirmas';
-import { formatDateSpanish } from '../utils/reportesUtils';
+import { formatDateSpanish, getLocalTodayIso } from '../utils/reportesUtils';
 
 interface OficioPreviewDialogProps {
   open: boolean;
@@ -84,7 +84,7 @@ export const OficioPreviewDialog: React.FC<OficioPreviewDialogProps> = ({
   const handlePrint = () => {
     if (!previewData) return;
     try {
-      const dateText = formatDateSpanish(previewData.fechaAsignacion || new Date().toISOString().slice(0, 10));
+      const dateText = formatDateSpanish(previewData.fechaAsignacion || getLocalTodayIso());
       const limitDateText = formatDateSpanish(previewData.fechaFinConstruccion || '');
       const consecutivo = previewData.numeroOficio
         ? previewData.numeroOficio
