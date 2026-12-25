@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Chip,
@@ -49,7 +48,6 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import WeekendIcon from '@mui/icons-material/Weekend';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import NearMeIcon from '@mui/icons-material/NearMe';
-import SearchIcon from '@mui/icons-material/Search';
 import { useSupervisionSchedule } from '../hooks/useSupervisionSchedule';
 import {
   DAY_META,
@@ -155,22 +153,10 @@ export default function SupervisionPage() {
     severity: 'success' | 'error' | 'info';
   }>({ open: false, message: '', severity: 'success' });
 
-  // Estado del buscador de obras "de paso" (por obra o coordenadas manuales)
+  // Estado del buscador compacto de obras "de paso" (solo AT o coordenadas)
   const [nearbyInputText, setNearbyInputText] = useState<string>('');
-  const [nearbySelectedObra, setNearbySelectedObra] = useState<Obra | null>(null);
   const [nearbyTarget, setNearbyTarget] = useState<NearbyReferenceTarget | null>(null);
   const [nearbyRadiusKm, setNearbyRadiusKm] = useState<number>(15);
-
-  const searchableObras = useMemo(() => {
-    return (allObras || [])
-      .filter((o) => o.estatus !== 'CANCELADA')
-      .sort((a, b) => {
-        const aActive = a.estatus === 'ASIGNADA' || a.estatus === 'PENDIENTE' ? 0 : 1;
-        const bActive = b.estatus === 'ASIGNADA' || b.estatus === 'PENDIENTE' ? 0 : 1;
-        if (aActive !== bActive) return aActive - bActive;
-        return (b.obra || b.solicitudPo || '').localeCompare(a.obra || a.solicitudPo || '');
-      });
-  }, [allObras]);
 
   const nearbyResult = useMemo(() => {
     if (!nearbyTarget) return null;
@@ -200,24 +186,16 @@ export default function SupervisionPage() {
     };
   };
 
-  const handleApplyNearbySearch = (overrideText?: string, overrideObra?: Obra | null) => {
-    if (overrideObra) {
-      setNearbySelectedObra(overrideObra);
-      setNearbyTarget(buildTargetFromObra(overrideObra));
-      return;
-    }
-
+  const handleApplyNearbySearch = (overrideText?: string) => {
     const text = (overrideText !== undefined ? overrideText : nearbyInputText).trim();
     if (!text) {
       setNearbyTarget(null);
-      setNearbySelectedObra(null);
       return;
     }
 
     // 1. Intentar interpretar como coordenadas (lat, lng o URL de Google Maps)
     const parsedCoords = parseFreeformCoords(text);
     if (parsedCoords) {
-      setNearbySelectedObra(null);
       setNearbyTarget({
         mode: 'coords',
         label: `${parsedCoords.lat.toFixed(5)}, ${parsedCoords.lng.toFixed(5)}`,
@@ -228,32 +206,32 @@ export default function SupervisionPage() {
       return;
     }
 
-    // 2. Intentar coincidir con una obra existente por AT, Obra, Solicitud/PO o Población
-    const needle = text.toUpperCase();
-    const matchedObra = searchableObras.find((o) => {
-      const fields = [o.at, o.obra, o.solicitudPo, o.rd, o.poblacion, o.municipio]
-        .filter(Boolean)
-        .join(' ')
-        .toUpperCase();
-      return fields.includes(needle);
-    });
+    // 2. Buscar estrictamente por AT (primero coincidencia exacta, luego parcial)
+    const needle = text.toUpperCase().replace(/\s+/g, '');
+    const activeObras = (allObras || []).filter((o) => o.estatus !== 'CANCELADA' && Boolean(o.at));
+    const exactMatch = activeObras.find(
+      (o) => String(o.at || '').trim().toUpperCase().replace(/\s+/g, '') === needle
+    );
+    const partialMatch =
+      exactMatch ||
+      activeObras.find((o) =>
+        String(o.at || '').trim().toUpperCase().replace(/\s+/g, '').includes(needle)
+      );
 
-    if (matchedObra) {
-      setNearbySelectedObra(matchedObra);
-      setNearbyTarget(buildTargetFromObra(matchedObra));
+    if (partialMatch) {
+      setNearbyTarget(buildTargetFromObra(partialMatch));
       return;
     }
 
     setSnackbar({
       open: true,
-      message: 'Ingresa coordenadas válidas (ej. 19.5142, -101.6091) o selecciona una obra de la lista.',
+      message: 'Ingresa una AT válida (ej. AV142) o coordenadas (ej. 19.5142, -101.6091).',
       severity: 'info',
     });
   };
 
   const handleClearNearby = () => {
     setNearbyInputText('');
-    setNearbySelectedObra(null);
     setNearbyTarget(null);
   };
 
@@ -1178,6 +1156,108 @@ export default function SupervisionPage() {
               </Tooltip>
             )}
 
+            {/* Buscador compacto de obras "de paso" (solo AT o coordenadas) */}
+            <Tooltip title="Obras de paso: escribe una AT (ej. AV142) o coordenadas (ej. 19.514, -101.609)">
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  border: nearbyTarget ? '1.5px solid #008E60' : '1px solid #cbd5e1',
+                  borderRadius: 2,
+                  bgcolor: nearbyTarget ? '#f0fdf4' : '#f8fafc',
+                  height: 34,
+                  overflow: 'hidden',
+                }}
+              >
+                <TextField
+                  size="small"
+                  variant="standard"
+                  value={nearbyInputText}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNearbyInputText(val);
+                    if (!val.trim()) setNearbyTarget(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleApplyNearbySearch();
+                    }
+                  }}
+                  placeholder="AT o lat, lng"
+                  InputProps={{
+                    disableUnderline: true,
+                    startAdornment: (
+                      <InputAdornment position="start" sx={{ mr: 0.4 }}>
+                        <MyLocationIcon sx={{ fontSize: 15, color: '#008E60' }} />
+                      </InputAdornment>
+                    ),
+                    endAdornment: nearbyInputText || nearbyTarget ? (
+                      <InputAdornment position="end" sx={{ ml: 0 }}>
+                        <IconButton
+                          size="small"
+                          onClick={handleClearNearby}
+                          sx={{ p: 0.25, color: '#94a3b8', '&:hover': { color: '#334155' } }}
+                        >
+                          <CloseIcon sx={{ fontSize: 14 }} />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
+                  }}
+                  sx={{
+                    width: { xs: 148, sm: 168 },
+                    px: 0.9,
+                    '& .MuiInputBase-input': {
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      py: 0,
+                      color: '#0f172a',
+                    },
+                  }}
+                />
+
+                <Box sx={{ width: '1px', height: 20, bgcolor: '#e2e8f0' }} />
+
+                <Select
+                  size="small"
+                  variant="standard"
+                  disableUnderline
+                  value={nearbyRadiusKm}
+                  onChange={(e) => setNearbyRadiusKm(Number(e.target.value))}
+                  sx={{
+                    fontSize: '0.73rem',
+                    fontWeight: 700,
+                    color: '#334155',
+                    px: 0.6,
+                    '& .MuiSelect-select': { py: 0, pr: '20px !important' },
+                  }}
+                >
+                  <MenuItem value={5}>5 km</MenuItem>
+                  <MenuItem value={10}>10 km</MenuItem>
+                  <MenuItem value={15}>15 km</MenuItem>
+                  <MenuItem value={25}>25 km</MenuItem>
+                  <MenuItem value={40}>40 km</MenuItem>
+                </Select>
+
+                <IconButton
+                  size="small"
+                  onClick={() => handleApplyNearbySearch()}
+                  disabled={!nearbyInputText.trim()}
+                  sx={{
+                    bgcolor: '#008E60',
+                    color: '#ffffff',
+                    borderRadius: 0,
+                    height: 34,
+                    width: 32,
+                    '&:hover': { bgcolor: '#00724d' },
+                    '&.Mui-disabled': { bgcolor: '#cbd5e1', color: '#ffffff' },
+                  }}
+                >
+                  <NearMeIcon sx={{ fontSize: 15 }} />
+                </IconButton>
+              </Box>
+            </Tooltip>
+
             <Tooltip title="Recargar obras">
               <IconButton
                 size="small"
@@ -1188,187 +1268,6 @@ export default function SupervisionPage() {
                 <RefreshIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-          </Stack>
-        </Stack>
-
-        {/* Buscador de obras pendientes "de paso" respecto a una obra en construcción o coordenadas */}
-        <Divider sx={{ my: 1.4, borderColor: '#f1f5f9' }} />
-        <Stack
-          direction={{ xs: 'column', md: 'row' }}
-          spacing={1.25}
-          alignItems={{ xs: 'stretch', md: 'center' }}
-        >
-          <Stack direction="row" spacing={0.75} alignItems="center" flexShrink={0}>
-            <MyLocationIcon sx={{ color: '#008E60', fontSize: 19 }} />
-            <Typography variant="caption" sx={{ fontWeight: 800, color: '#0f172a', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
-              Obras de paso:
-            </Typography>
-          </Stack>
-
-          <Autocomplete<Obra, false, false, true>
-            freeSolo
-            size="small"
-            sx={{ flex: 1, minWidth: { xs: '100%', md: 280 } }}
-            options={searchableObras}
-            value={nearbySelectedObra}
-            inputValue={nearbyInputText}
-            onInputChange={(_e, newInput, reason) => {
-              setNearbyInputText(newInput);
-              if (reason === 'clear' || newInput.trim() === '') {
-                setNearbySelectedObra(null);
-                setNearbyTarget(null);
-              }
-            }}
-            onChange={(_e, value) => {
-              if (!value) {
-                handleClearNearby();
-              } else if (typeof value === 'string') {
-                handleApplyNearbySearch(value, null);
-              } else {
-                handleApplyNearbySearch(undefined, value);
-              }
-            }}
-            getOptionLabel={(option) => {
-              if (typeof option === 'string') return option;
-              const idPart = [option.at, option.obra].filter(Boolean).join(' · ') || option.solicitudPo;
-              const locPart = [option.municipio, option.poblacion].filter(Boolean).join(' · ');
-              return locPart ? `${idPart} — ${locPart}` : idPart;
-            }}
-            filterOptions={(options, state) => {
-              const q = state.inputValue.trim().toUpperCase();
-              if (!q) return options.slice(0, 25);
-              if (parseFreeformCoords(state.inputValue)) return [];
-              return options
-                .filter((o) => {
-                  const hay = [o.at, o.obra, o.solicitudPo, o.poblacion, o.municipio, o.rd]
-                    .filter(Boolean)
-                    .join(' ')
-                    .toUpperCase();
-                  return hay.includes(q);
-                })
-                .slice(0, 25);
-            }}
-            renderOption={(props, option) => {
-              const coords = parseValidCoords(option);
-              const idPart = [option.at, option.obra].filter(Boolean).join(' · ') || option.solicitudPo;
-              const locPart = [option.municipio, option.poblacion].filter(Boolean).join(' · ') || option.rd || '';
-              return (
-                <Box
-                  component="li"
-                  {...props}
-                  key={option.id}
-                  sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, py: 0.7 }}
-                >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, fontSize: '0.8rem', color: '#0f172a' }}>
-                      {idPart}
-                    </Typography>
-                    <Typography variant="caption" noWrap sx={{ display: 'block', color: '#64748b', fontSize: '0.72rem' }}>
-                      {locPart || option.solicitudPo}
-                    </Typography>
-                  </Box>
-                  <Stack direction="row" spacing={0.5} alignItems="center" flexShrink={0}>
-                    <Chip
-                      size="small"
-                      label={option.estatus}
-                      sx={{ height: 19, fontSize: '0.62rem', fontWeight: 700, bgcolor: '#f1f5f9', color: '#334155' }}
-                    />
-                    <Chip
-                      size="small"
-                      label={coords.hasGps ? 'GPS' : 'Sin GPS'}
-                      sx={{
-                        height: 19,
-                        fontSize: '0.62rem',
-                        fontWeight: 700,
-                        bgcolor: coords.hasGps ? '#ecfdf5' : '#fef3c7',
-                        color: coords.hasGps ? '#047857' : '#92400e',
-                      }}
-                    />
-                  </Stack>
-                </Box>
-              );
-            }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                placeholder="Pega coordenadas (ej. 19.5142, -101.6091) o busca una obra a construir (AT, Obra, Población)..."
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && nearbyInputText.trim()) {
-                    const parsed = parseFreeformCoords(nearbyInputText);
-                    if (parsed) {
-                      e.preventDefault();
-                      handleApplyNearbySearch(nearbyInputText, null);
-                    }
-                  }
-                }}
-                InputProps={{
-                  ...params.InputProps,
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon sx={{ fontSize: 18, color: '#94a3b8' }} />
-                    </InputAdornment>
-                  ),
-                }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: 2,
-                    bgcolor: '#f8fafc',
-                    fontSize: '0.82rem',
-                  },
-                }}
-              />
-            )}
-          />
-
-          <FormControl size="small" sx={{ minWidth: 108 }}>
-            <InputLabel id="nearby-radius-label" sx={{ fontSize: '0.78rem' }}>Radio</InputLabel>
-            <Select
-              labelId="nearby-radius-label"
-              label="Radio"
-              value={nearbyRadiusKm}
-              onChange={(e) => setNearbyRadiusKm(Number(e.target.value))}
-              sx={{ borderRadius: 2, height: 37, fontSize: '0.8rem', bgcolor: '#f8fafc' }}
-            >
-              <MenuItem value={5}>5 km</MenuItem>
-              <MenuItem value={10}>10 km</MenuItem>
-              <MenuItem value={15}>15 km</MenuItem>
-              <MenuItem value={25}>25 km</MenuItem>
-              <MenuItem value={40}>40 km</MenuItem>
-            </Select>
-          </FormControl>
-
-          <Stack direction="row" spacing={0.75} flexShrink={0}>
-            <Button
-              size="small"
-              variant="contained"
-              startIcon={<NearMeIcon sx={{ fontSize: 16 }} />}
-              onClick={() => handleApplyNearbySearch()}
-              disabled={!nearbyInputText.trim() && !nearbySelectedObra}
-              sx={{
-                bgcolor: '#008E60',
-                '&:hover': { bgcolor: '#00724d' },
-                textTransform: 'none',
-                fontWeight: 700,
-                borderRadius: 2,
-                height: 37,
-                px: 1.75,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              Buscar de paso
-            </Button>
-
-            {nearbyTarget && (
-              <Tooltip title="Limpiar búsqueda de paso">
-                <IconButton
-                  size="small"
-                  onClick={handleClearNearby}
-                  sx={{ border: '1px solid #cbd5e1', borderRadius: 2, height: 37, width: 37 }}
-                >
-                  <CloseIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
           </Stack>
         </Stack>
       </Paper>
