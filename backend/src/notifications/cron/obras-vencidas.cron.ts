@@ -54,6 +54,7 @@ export class ObrasVencidasCron {
 
     const tipo = (obra.tipoObra || '').toUpperCase();
     const isSseebra = tipo === 'SSEEBRA' || tipo === 'APORTACIONES';
+    const isConvenio = tipo === 'CONVENIO';
 
     if (isSseebra) {
       if (!obra.fechaPago) return 999;
@@ -63,6 +64,32 @@ export class ObrasVencidasCron {
         const diasSseebra = obra.diasObraAPORTACIONES || 9;
         const limitDate = new Date(pagoDate);
         limitDate.setDate(limitDate.getDate() + diasSseebra);
+        limitDate.setHours(0, 0, 0, 0);
+        const diffTime = limitDate.getTime() - today.getTime();
+        return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      } catch {
+        return 999;
+      }
+    } else if (isConvenio) {
+      const rawFechaProg = (obra as any).fechaProgramada;
+      if (rawFechaProg && String(rawFechaProg).trim() !== '') {
+        try {
+          const progDate = this.parseLocalDate(rawFechaProg);
+          if (!isNaN(progDate.getTime())) {
+            progDate.setHours(0, 0, 0, 0);
+            const diffTime = progDate.getTime() - today.getTime();
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          }
+        } catch {
+          // fallback to fechaPago + 20
+        }
+      }
+      if (!obra.fechaPago) return 999;
+      try {
+        const pagoDate = this.parseLocalDate(obra.fechaPago);
+        if (isNaN(pagoDate.getTime())) return 999;
+        const limitDate = new Date(pagoDate);
+        limitDate.setDate(limitDate.getDate() + 20);
         limitDate.setHours(0, 0, 0, 0);
         const diffTime = limitDate.getTime() - today.getTime();
         return Math.ceil(diffTime / (1000 * 60 * 60 * 24));

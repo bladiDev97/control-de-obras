@@ -1226,9 +1226,10 @@ export class ObraService {
   }
 
   /**
-   * Calcula la fecha compromiso de término (fechaProgramada) para obras SSEEBRA / APORTACIONES:
-   * - 28 días: fechaPago + 20 días naturales
-   * - 9 días (o default): fechaPago + 9 días naturales
+   * Calcula la fecha compromiso de término (fechaProgramada) al asignar obra:
+   * - SSEEBRA / APORTACIONES de 28 días: fechaPago + 20 días naturales
+   * - SSEEBRA / APORTACIONES de 9 días (o default): fechaPago + 9 días naturales
+   * - CONVENIO: fechaPago + 20 días naturales
    * - RPT / FSUE: se captura manualmente en fechaProgramada al asignar
    */
   private calculateFechaCompromiso(
@@ -1237,14 +1238,17 @@ export class ObraService {
     diasObraAPORTACIONES?: number | string,
   ): string {
     const tipo = String(tipoObra || '').trim().toUpperCase();
-    if (tipo !== 'SSEEBRA' && tipo !== 'APORTACIONES') {
-      return '';
-    }
     if (!fechaPago || String(fechaPago).trim() === '') {
       return '';
     }
-    const diasNaturales = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
-    return this.addCalendarDaysIso(fechaPago, diasNaturales);
+    if (tipo === 'CONVENIO') {
+      return this.addCalendarDaysIso(fechaPago, 20);
+    }
+    if (tipo === 'SSEEBRA' || tipo === 'APORTACIONES') {
+      const diasNaturales = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
+      return this.addCalendarDaysIso(fechaPago, diasNaturales);
+    }
+    return '';
   }
 
   private resolveFechaCompromisoOficio(obra: Partial<IObra>): string {
@@ -1702,7 +1706,10 @@ export class ObraService {
           anioSolicitud: anioSolicitud || existing?.anioSolicitud || anio,
           at: at || existing?.at || '',
           obra: obra || existing?.obra || 'Importada',
-          tipoObra: tipoObra || existing?.tipoObra || 'SSEEBRA',
+          tipoObra:
+            String(existing?.tipoObra || '').trim().toUpperCase() === 'CONVENIO'
+              ? 'CONVENIO'
+              : tipoObra || existing?.tipoObra || 'SSEEBRA',
           rd: (poblacion || nombreSolicitante) ? [poblacion, nombreSolicitante].filter(Boolean).join(' ') : (existing?.rd || ''),
           nombreSolicitante: nombreSolicitante || existing?.nombreSolicitante || '',
           poblacion: poblacion || existing?.poblacion || '',

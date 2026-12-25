@@ -21,6 +21,7 @@ Permite la asignación formal de contratistas y personal técnico a las obras se
 5. **Fecha Compromiso de Término (`fechaProgramada`) en Oficio de Asignación**:
    - Para obras `SSEEBRA` / `APORTACIONES` de 28 días: `fechaPago + 20 días naturales`, editable manualmente al asignar.
    - Para obras `SSEEBRA` / `APORTACIONES` de 9 días: `fechaPago + 9 días naturales`, editable manualmente al asignar.
+   - Para obras `CONVENIO`: se registra `fechaPago` al asignar y `fechaProgramada = fechaPago + 20 días naturales`, editable manualmente.
    - Para obras `RPT` y `FSUE`: se captura directamente en el campo `Fecha Programada` al asignar.
    - Tanto el PDF adjunto al correo como la vista previa/impresión en Reportes muestran esta fecha compromiso.
 

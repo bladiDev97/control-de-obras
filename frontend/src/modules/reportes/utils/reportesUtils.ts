@@ -110,6 +110,7 @@ export const addCalendarDaysIso = (dateStr?: string, calendarDays?: number): str
  * Calcula la Fecha Programada (Compromiso de Término) al asignar obra:
  * - SSEEBRA / APORTACIONES de 28 días: fechaPago + 20 días naturales
  * - SSEEBRA / APORTACIONES de 9 días (o default): fechaPago + 9 días naturales
+ * - CONVENIO: fechaPago + 20 días naturales
  * - RPT / FSUE: se captura directamente en el campo fechaProgramada (retorna '')
  */
 export const calculateFechaCompromisoTermino = (
@@ -118,14 +119,17 @@ export const calculateFechaCompromisoTermino = (
   diasObraAPORTACIONES?: number | string,
 ): string => {
   const tipo = String(tipoObra || '').trim().toUpperCase();
-  if (tipo !== 'SSEEBRA' && tipo !== 'APORTACIONES') {
-    return '';
-  }
   if (!fechaPago || String(fechaPago).trim() === '') {
     return '';
   }
-  const diasNaturales = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
-  return addCalendarDaysIso(fechaPago, diasNaturales);
+  if (tipo === 'CONVENIO') {
+    return addCalendarDaysIso(fechaPago, 20);
+  }
+  if (tipo === 'SSEEBRA' || tipo === 'APORTACIONES') {
+    const diasNaturales = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
+    return addCalendarDaysIso(fechaPago, diasNaturales);
+  }
+  return '';
 };
 
 /**

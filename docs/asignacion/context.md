@@ -15,6 +15,7 @@ Implementado como parte del módulo de obras (`src/modules/obras/`) y en el back
 - [x] Algoritmo de Fecha Compromiso de Término (`fechaProgramada`) al asignar obra (editable manualmente) y reflejado tanto en el PDF enviado por correo (`ObraService.sendAssignmentNotificationEmail`) como en la vista previa/impresión de Reportes (`OficioPreviewDialog.tsx` y `ReportesPage.tsx`):
   - `SSEEBRA` / `APORTACIONES` de 28 días: `fechaPago + 20 días naturales`.
   - `SSEEBRA` / `APORTACIONES` de 9 días (o default): `fechaPago + 9 días naturales`.
+  - `CONVENIO`: se captura `fechaPago` al asignar y se calcula `fechaProgramada = fechaPago + 20 días naturales` (editable manualmente); protegido contra sobreescritura en importaciones SIAD PLUS.
   - `RPT` y `FSUE`: captura directa en el campo `Fecha Programada` al momento de asignar.
 
 ## Qué falta implementar
