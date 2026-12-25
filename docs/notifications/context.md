@@ -9,7 +9,7 @@ Implementado y funcional con servicios de correo (`MailService`), mensajería gr
 - [x] Servicio de correo con Nodemailer multi-tenant por zona para envíos transaccionales a contratistas y supervisores.
 - [x] `TelegramService` (`backend/src/notifications/services/telegram.service.ts`) con envío consolidado en HTML a múltiples destinatarios (personas y grupos) por zona, compatible con AWS Lambda.
 - [x] Endpoints de prueba y detección de chats (`/config/telegram/test`, `/config/telegram/test-alert`, `/config/telegram/detect-chats`) en `ConfigController`.
-- [x] Cron job `ObrasVencidasCron` multi-zona con **un único horario diario por zona** (`Hora de Envío Diario`), guardando `lastAlertMorningSentDate` antes de enviar y desactivando `ScheduleModule` dentro de AWS Lambda para evitar doble ejecución junto con EventBridge `rate(15 minutes)`.
+- [x] Cron job `ObrasVencidasCron` multi-zona con horarios **Mañana y Tarde** por zona, guardando `lastAlertMorningSentDate` / `lastAlertAfternoonSentDate` antes de enviar y desactivando `ScheduleModule` dentro de AWS Lambda para evitar doble ejecución junto con EventBridge `rate(15 minutes)`.
 - [x] Disparador CloudWatch `rate(15 minutes)` configurado en `serverless.yml`.
 
 ## Qué falta implementar

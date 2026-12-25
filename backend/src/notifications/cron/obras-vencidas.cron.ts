@@ -148,19 +148,37 @@ export class ObrasVencidasCron {
         const currentTotalMin = currentHourNum * 60 + currentMinNum;
         const todayStr = `${nowMX.getFullYear()}-${String(nowMX.getMonth() + 1).padStart(2, '0')}-${String(nowMX.getDate()).padStart(2, '0')}`;
 
-        const hourDaily = config.telegramHourMorning || config.whatsappHourMorning || '09:00';
+        const hourMorning = config.telegramHourMorning || config.whatsappHourMorning || '09:00';
+        const hourAfternoon = config.telegramHourAfternoon || config.whatsappHourAfternoon || '18:00';
 
-        const [hStr, mStr] = hourDaily.split(':');
-        const targetTotalMin = parseInt(hStr, 10) * 60 + parseInt(mStr || '0', 10);
-        const diff = currentTotalMin - targetTotalMin;
+        const [mHourStr, mMinStr] = hourMorning.split(':');
+        const morningTotalMin = parseInt(mHourStr, 10) * 60 + parseInt(mMinStr || '0', 10);
 
-        // Solo un horario diario por zona: dispara en la ventana de 15 min posterior a la hora configurada
-        const isDailySlot = diff >= 0 && diff < 15;
+        const [aHourStr, aMinStr] = hourAfternoon.split(':');
+        const afternoonTotalMin = parseInt(aHourStr, 10) * 60 + parseInt(aMinStr || '0', 10);
 
-        if (isDailySlot && config.lastAlertMorningSentDate !== todayStr) {
-          this.logger.log(`[Dynamic Cron][${pk}] Executing daily Telegram alert check at ${currentHourNum}:${currentMinNum} (configured ${hourDaily}) for date ${todayStr}...`);
-          // Registrar primero la fecha de envío para evitar duplicados por concurrencia
-          await this.configService.saveSmtp(pk, { lastAlertMorningSentDate: todayStr });
+        const mDiff = currentTotalMin - morningTotalMin;
+        const aDiff = currentTotalMin - afternoonTotalMin;
+
+        // Dispara solo en o después de la hora configurada (ventana de 15 min)
+        const isMorningSlot = mDiff >= 0 && mDiff < 15;
+        const isAfternoonSlot = aDiff >= 0 && aDiff < 15;
+
+        let shouldSend = false;
+        const updateData: { lastAlertMorningSentDate?: string; lastAlertAfternoonSentDate?: string } = {};
+
+        if (isMorningSlot && config.lastAlertMorningSentDate !== todayStr) {
+          shouldSend = true;
+          updateData.lastAlertMorningSentDate = todayStr;
+        } else if (isAfternoonSlot && config.lastAlertAfternoonSentDate !== todayStr) {
+          shouldSend = true;
+          updateData.lastAlertAfternoonSentDate = todayStr;
+        }
+
+        if (shouldSend) {
+          this.logger.log(`[Dynamic Cron][${pk}] Executing Telegram alert check at ${currentHourNum}:${currentMinNum} for date ${todayStr}...`);
+          // Registrar primero la fecha de envío en DynamoDB para evitar duplicados por concurrencia
+          await this.configService.saveSmtp(pk, updateData);
           await this.runAlertCheckManual(pk, nombre);
         }
       } catch (error: unknown) {
