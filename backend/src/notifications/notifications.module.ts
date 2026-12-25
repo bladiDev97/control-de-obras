@@ -8,7 +8,8 @@ import { ZonasModule } from '../zonas/zonas.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
+    // En AWS Lambda el cron es disparado por EventBridge (lambda.ts); evitar doble ejecución con ScheduleModule
+    ...(process.env.AWS_LAMBDA_FUNCTION_NAME ? [] : [ScheduleModule.forRoot()]),
     ObrasModule,
     ZonasModule,
   ],

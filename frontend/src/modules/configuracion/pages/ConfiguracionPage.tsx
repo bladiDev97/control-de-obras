@@ -217,7 +217,7 @@ export const ConfiguracionPage: React.FC = () => {
       const payload: SmtpConfig = {
         telegramRecipients: recipients,
         telegramHourMorning: smtp.telegramHourMorning || '09:00',
-        telegramHourAfternoon: smtp.telegramHourAfternoon || '18:00',
+        telegramHourAfternoon: '',
       };
 
       if (isSuperAdmin && smtp.telegramBotToken !== undefined && smtp.telegramBotToken !== '') {
@@ -775,30 +775,18 @@ export const ConfiguracionPage: React.FC = () => {
                 <Divider />
               </Grid>
 
-              {/* Horarios de envío */}
+              {/* Horario único diario de envío por zona */}
               <Grid item xs={12} sm={6}>
                 <TextField
                   type="time"
-                  label="🌅 Hora de Envío (Mañana)"
+                  label="⏰ Hora de Envío Diario"
                   size="small"
                   value={smtp.telegramHourMorning || '09:00'}
                   onChange={(e) => setSmtp({ ...smtp, telegramHourMorning: e.target.value })}
                   fullWidth
                   InputLabelProps={{ shrink: true }}
                   inputProps={{ step: 300 }}
-                />
-              </Grid>
-
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  type="time"
-                  label="🌇 Hora de Envío (Tarde)"
-                  size="small"
-                  value={smtp.telegramHourAfternoon || '18:00'}
-                  onChange={(e) => setSmtp({ ...smtp, telegramHourAfternoon: e.target.value })}
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ step: 300 }}
+                  helperText="Se enviará un único resumen diario a esta hora cuando existan obras por vencer."
                 />
               </Grid>
 
