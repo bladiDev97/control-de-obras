@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Chip,
@@ -12,6 +13,7 @@ import {
   Divider,
   FormControl,
   IconButton,
+  InputAdornment,
   InputLabel,
   MenuItem,
   Paper,
@@ -45,11 +47,24 @@ import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import PlaceIcon from '@mui/icons-material/Place';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import WeekendIcon from '@mui/icons-material/Weekend';
+import MyLocationIcon from '@mui/icons-material/MyLocation';
+import NearMeIcon from '@mui/icons-material/NearMe';
+import SearchIcon from '@mui/icons-material/Search';
 import { useSupervisionSchedule } from '../hooks/useSupervisionSchedule';
-import { DAY_META, formatYmd, parseLocalDate } from '../services/supervisionAlgorithm';
+import {
+  DAY_META,
+  findNearbySupervisionObras,
+  formatYmd,
+  parseFreeformCoords,
+  parseLocalDate,
+  parseValidCoords,
+} from '../services/supervisionAlgorithm';
+import { Obra } from '../../obras/types/obra.types';
 import {
   DayOfWeekIndex,
   DaySchedule,
+  DistanceSource,
+  NearbyReferenceTarget,
   SupervisionObraItem,
 } from '../types/supervision.types';
 
@@ -91,6 +106,7 @@ function formatProximityChip(item: SupervisionObraItem): string {
 
 export default function SupervisionPage() {
   const {
+    allObras,
     schedule,
     loading,
     error,
@@ -138,6 +154,108 @@ export default function SupervisionPage() {
     message: string;
     severity: 'success' | 'error' | 'info';
   }>({ open: false, message: '', severity: 'success' });
+
+  // Estado del buscador de obras "de paso" (por obra o coordenadas manuales)
+  const [nearbyInputText, setNearbyInputText] = useState<string>('');
+  const [nearbySelectedObra, setNearbySelectedObra] = useState<Obra | null>(null);
+  const [nearbyTarget, setNearbyTarget] = useState<NearbyReferenceTarget | null>(null);
+  const [nearbyRadiusKm, setNearbyRadiusKm] = useState<number>(15);
+
+  const searchableObras = useMemo(() => {
+    return (allObras || [])
+      .filter((o) => o.estatus !== 'CANCELADA')
+      .sort((a, b) => {
+        const aActive = a.estatus === 'ASIGNADA' || a.estatus === 'PENDIENTE' ? 0 : 1;
+        const bActive = b.estatus === 'ASIGNADA' || b.estatus === 'PENDIENTE' ? 0 : 1;
+        if (aActive !== bActive) return aActive - bActive;
+        return (b.obra || b.solicitudPo || '').localeCompare(a.obra || a.solicitudPo || '');
+      });
+  }, [allObras]);
+
+  const nearbyResult = useMemo(() => {
+    if (!nearbyTarget) return null;
+    return findNearbySupervisionObras(nearbyTarget, schedule, nearbyRadiusKm);
+  }, [nearbyTarget, schedule, nearbyRadiusKm]);
+
+  const nearbyDistanceMap = useMemo(() => {
+    const map = new Map<string, { km: number; source: DistanceSource }>();
+    if (!nearbyResult) return map;
+    for (const match of nearbyResult.withinRadius) {
+      map.set(match.item.obra.id, { km: match.distanceKm, source: match.distanceSource });
+    }
+    return map;
+  }, [nearbyResult]);
+
+  const buildTargetFromObra = (obra: Obra): NearbyReferenceTarget => {
+    const coords = parseValidCoords(obra);
+    const idLabel = [obra.at, obra.obra].filter(Boolean).join(' · ') || obra.solicitudPo;
+    const loc = [obra.municipio, obra.poblacion].filter(Boolean).join(' · ');
+    return {
+      mode: 'obra',
+      label: idLabel,
+      subtitle: loc || obra.rd || obra.solicitudPo,
+      lat: coords.lat,
+      lng: coords.lng,
+      obra,
+    };
+  };
+
+  const handleApplyNearbySearch = (overrideText?: string, overrideObra?: Obra | null) => {
+    if (overrideObra) {
+      setNearbySelectedObra(overrideObra);
+      setNearbyTarget(buildTargetFromObra(overrideObra));
+      return;
+    }
+
+    const text = (overrideText !== undefined ? overrideText : nearbyInputText).trim();
+    if (!text) {
+      setNearbyTarget(null);
+      setNearbySelectedObra(null);
+      return;
+    }
+
+    // 1. Intentar interpretar como coordenadas (lat, lng o URL de Google Maps)
+    const parsedCoords = parseFreeformCoords(text);
+    if (parsedCoords) {
+      setNearbySelectedObra(null);
+      setNearbyTarget({
+        mode: 'coords',
+        label: `${parsedCoords.lat.toFixed(5)}, ${parsedCoords.lng.toFixed(5)}`,
+        subtitle: 'Punto manual / Coordenadas GPS',
+        lat: parsedCoords.lat,
+        lng: parsedCoords.lng,
+      });
+      return;
+    }
+
+    // 2. Intentar coincidir con una obra existente por AT, Obra, Solicitud/PO o Población
+    const needle = text.toUpperCase();
+    const matchedObra = searchableObras.find((o) => {
+      const fields = [o.at, o.obra, o.solicitudPo, o.rd, o.poblacion, o.municipio]
+        .filter(Boolean)
+        .join(' ')
+        .toUpperCase();
+      return fields.includes(needle);
+    });
+
+    if (matchedObra) {
+      setNearbySelectedObra(matchedObra);
+      setNearbyTarget(buildTargetFromObra(matchedObra));
+      return;
+    }
+
+    setSnackbar({
+      open: true,
+      message: 'Ingresa coordenadas válidas (ej. 19.5142, -101.6091) o selecciona una obra de la lista.',
+      severity: 'info',
+    });
+  };
+
+  const handleClearNearby = () => {
+    setNearbyInputText('');
+    setNearbySelectedObra(null);
+    setNearbyTarget(null);
+  };
 
   // Mantener actualizado el item del Drawer si se mueve de día
   const activeDetail = useMemo(() => {
@@ -261,6 +379,7 @@ export default function SupervisionPage() {
     const prox = formatProximityChip(item);
     const isSaving = savingId === item.obra.id;
     const isDragging = draggingObraId === item.obra.id;
+    const nearbyHit = nearbyDistanceMap.get(item.obra.id);
     const locationStr =
       [item.obra.municipio, item.obra.poblacion].filter(Boolean).join(' · ') || 'Sin ubicación';
 
@@ -276,21 +395,42 @@ export default function SupervisionPage() {
         sx={{
           p: showWeekend ? 0.85 : 1.15,
           borderRadius: 2,
-          bgcolor: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderLeft: `3.5px solid ${day.color}`,
+          bgcolor: nearbyHit ? '#f0fdf4' : '#ffffff',
+          border: nearbyHit ? '1.5px solid #10b981' : '1px solid #e2e8f0',
+          borderLeft: `3.5px solid ${nearbyHit ? '#059669' : day.color}`,
+          boxShadow: nearbyHit ? '0 0 0 2px rgba(16, 185, 129, 0.14)' : 'none',
           cursor: 'grab',
           minWidth: 0,
           opacity: isDragging ? 0.45 : 1,
           transition: 'all 0.16s ease',
           '&:hover': {
-            borderColor: day.color,
+            borderColor: nearbyHit ? '#059669' : day.color,
             boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
             transform: 'translateY(-1px)',
           },
           '&:active': { cursor: 'grabbing' },
         }}
       >
+        {nearbyHit && (
+          <Box
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.35,
+              px: 0.65,
+              py: 0.15,
+              mb: 0.55,
+              borderRadius: 1,
+              bgcolor: '#059669',
+              color: '#ffffff',
+              fontSize: '0.62rem',
+              fontWeight: 800,
+            }}
+          >
+            <NearMeIcon sx={{ fontSize: 11 }} />
+            De paso · {nearbyHit.source === 'gps' ? `${nearbyHit.km} km` : nearbyHit.source === 'poblacion' ? 'Misma pob.' : nearbyHit.source === 'municipio' ? 'Mismo mpio.' : 'Misma área'}
+          </Box>
+        )}
         {/* Fila 1: Parada + AT/Obra + Días en campo */}
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={0.4}>
           <Stack direction="row" alignItems="center" spacing={0.45} sx={{ minWidth: 0 }}>
@@ -1050,7 +1190,481 @@ export default function SupervisionPage() {
             </Tooltip>
           </Stack>
         </Stack>
+
+        {/* Buscador de obras pendientes "de paso" respecto a una obra en construcción o coordenadas */}
+        <Divider sx={{ my: 1.4, borderColor: '#f1f5f9' }} />
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          spacing={1.25}
+          alignItems={{ xs: 'stretch', md: 'center' }}
+        >
+          <Stack direction="row" spacing={0.75} alignItems="center" flexShrink={0}>
+            <MyLocationIcon sx={{ color: '#008E60', fontSize: 19 }} />
+            <Typography variant="caption" sx={{ fontWeight: 800, color: '#0f172a', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+              Obras de paso:
+            </Typography>
+          </Stack>
+
+          <Autocomplete<Obra, false, false, true>
+            freeSolo
+            size="small"
+            sx={{ flex: 1, minWidth: { xs: '100%', md: 280 } }}
+            options={searchableObras}
+            value={nearbySelectedObra}
+            inputValue={nearbyInputText}
+            onInputChange={(_e, newInput, reason) => {
+              setNearbyInputText(newInput);
+              if (reason === 'clear' || newInput.trim() === '') {
+                setNearbySelectedObra(null);
+                setNearbyTarget(null);
+              }
+            }}
+            onChange={(_e, value) => {
+              if (!value) {
+                handleClearNearby();
+              } else if (typeof value === 'string') {
+                handleApplyNearbySearch(value, null);
+              } else {
+                handleApplyNearbySearch(undefined, value);
+              }
+            }}
+            getOptionLabel={(option) => {
+              if (typeof option === 'string') return option;
+              const idPart = [option.at, option.obra].filter(Boolean).join(' · ') || option.solicitudPo;
+              const locPart = [option.municipio, option.poblacion].filter(Boolean).join(' · ');
+              return locPart ? `${idPart} — ${locPart}` : idPart;
+            }}
+            filterOptions={(options, state) => {
+              const q = state.inputValue.trim().toUpperCase();
+              if (!q) return options.slice(0, 25);
+              if (parseFreeformCoords(state.inputValue)) return [];
+              return options
+                .filter((o) => {
+                  const hay = [o.at, o.obra, o.solicitudPo, o.poblacion, o.municipio, o.rd]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toUpperCase();
+                  return hay.includes(q);
+                })
+                .slice(0, 25);
+            }}
+            renderOption={(props, option) => {
+              const coords = parseValidCoords(option);
+              const idPart = [option.at, option.obra].filter(Boolean).join(' · ') || option.solicitudPo;
+              const locPart = [option.municipio, option.poblacion].filter(Boolean).join(' · ') || option.rd || '';
+              return (
+                <Box
+                  component="li"
+                  {...props}
+                  key={option.id}
+                  sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, py: 0.7 }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, fontSize: '0.8rem', color: '#0f172a' }}>
+                      {idPart}
+                    </Typography>
+                    <Typography variant="caption" noWrap sx={{ display: 'block', color: '#64748b', fontSize: '0.72rem' }}>
+                      {locPart || option.solicitudPo}
+                    </Typography>
+                  </Box>
+                  <Stack direction="row" spacing={0.5} alignItems="center" flexShrink={0}>
+                    <Chip
+                      size="small"
+                      label={option.estatus}
+                      sx={{ height: 19, fontSize: '0.62rem', fontWeight: 700, bgcolor: '#f1f5f9', color: '#334155' }}
+                    />
+                    <Chip
+                      size="small"
+                      label={coords.hasGps ? 'GPS' : 'Sin GPS'}
+                      sx={{
+                        height: 19,
+                        fontSize: '0.62rem',
+                        fontWeight: 700,
+                        bgcolor: coords.hasGps ? '#ecfdf5' : '#fef3c7',
+                        color: coords.hasGps ? '#047857' : '#92400e',
+                      }}
+                    />
+                  </Stack>
+                </Box>
+              );
+            }}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                placeholder="Pega coordenadas (ej. 19.5142, -101.6091) o busca una obra a construir (AT, Obra, Población)..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && nearbyInputText.trim()) {
+                    const parsed = parseFreeformCoords(nearbyInputText);
+                    if (parsed) {
+                      e.preventDefault();
+                      handleApplyNearbySearch(nearbyInputText, null);
+                    }
+                  }
+                }}
+                InputProps={{
+                  ...params.InputProps,
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ fontSize: 18, color: '#94a3b8' }} />
+                    </InputAdornment>
+                  ),
+                }}
+                sx={{
+                  '& .MuiOutlinedInput-root': {
+                    borderRadius: 2,
+                    bgcolor: '#f8fafc',
+                    fontSize: '0.82rem',
+                  },
+                }}
+              />
+            )}
+          />
+
+          <FormControl size="small" sx={{ minWidth: 108 }}>
+            <InputLabel id="nearby-radius-label" sx={{ fontSize: '0.78rem' }}>Radio</InputLabel>
+            <Select
+              labelId="nearby-radius-label"
+              label="Radio"
+              value={nearbyRadiusKm}
+              onChange={(e) => setNearbyRadiusKm(Number(e.target.value))}
+              sx={{ borderRadius: 2, height: 37, fontSize: '0.8rem', bgcolor: '#f8fafc' }}
+            >
+              <MenuItem value={5}>5 km</MenuItem>
+              <MenuItem value={10}>10 km</MenuItem>
+              <MenuItem value={15}>15 km</MenuItem>
+              <MenuItem value={25}>25 km</MenuItem>
+              <MenuItem value={40}>40 km</MenuItem>
+            </Select>
+          </FormControl>
+
+          <Stack direction="row" spacing={0.75} flexShrink={0}>
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<NearMeIcon sx={{ fontSize: 16 }} />}
+              onClick={() => handleApplyNearbySearch()}
+              disabled={!nearbyInputText.trim() && !nearbySelectedObra}
+              sx={{
+                bgcolor: '#008E60',
+                '&:hover': { bgcolor: '#00724d' },
+                textTransform: 'none',
+                fontWeight: 700,
+                borderRadius: 2,
+                height: 37,
+                px: 1.75,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Buscar de paso
+            </Button>
+
+            {nearbyTarget && (
+              <Tooltip title="Limpiar búsqueda de paso">
+                <IconButton
+                  size="small"
+                  onClick={handleClearNearby}
+                  sx={{ border: '1px solid #cbd5e1', borderRadius: 2, height: 37, width: 37 }}
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Stack>
+        </Stack>
       </Paper>
+
+      {/* Panel de resultados: Obras pendientes de supervisar que quedan de paso */}
+      {nearbyResult && (
+        <Paper
+          elevation={0}
+          sx={{
+            mb: 2,
+            borderRadius: 3,
+            border: '1.5px solid #a7f3d0',
+            bgcolor: '#f0fdf4',
+            overflow: 'hidden',
+          }}
+        >
+          <Box
+            sx={{
+              px: 2.25,
+              py: 1.35,
+              bgcolor: '#ecfdf5',
+              borderBottom: '1px solid #bbf7d0',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1.25,
+            }}
+          >
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+              <NearMeIcon sx={{ color: '#047857', fontSize: 20 }} />
+              <Typography variant="subtitle2" sx={{ fontWeight: 850, color: '#064e3b' }}>
+                {nearbyResult.target.mode === 'obra' ? 'Destino obra:' : 'Punto de referencia:'}{' '}
+                {nearbyResult.target.label}
+              </Typography>
+              {nearbyResult.target.subtitle && (
+                <Typography variant="caption" sx={{ color: '#065f46', fontWeight: 600 }}>
+                  ({nearbyResult.target.subtitle})
+                </Typography>
+              )}
+              <Chip
+                size="small"
+                label={
+                  nearbyResult.withinRadius.length === 0
+                    ? `0 de paso (≤ ${nearbyResult.radiusKm} km)`
+                    : `${nearbyResult.withinRadius.length} ${nearbyResult.withinRadius.length === 1 ? 'obra de paso' : 'obras de paso'} (≤ ${nearbyResult.radiusKm} km)`
+                }
+                sx={{
+                  height: 22,
+                  fontWeight: 800,
+                  bgcolor: nearbyResult.withinRadius.length > 0 ? '#059669' : '#d97706',
+                  color: '#ffffff',
+                  fontSize: '0.72rem',
+                }}
+              />
+            </Stack>
+
+            <Stack direction="row" spacing={1} alignItems="center">
+              {nearbyResult.googleMapsRouteUrl && (
+                <Button
+                  size="small"
+                  variant="contained"
+                  component="a"
+                  href={nearbyResult.googleMapsRouteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  startIcon={<DirectionsIcon sx={{ fontSize: 16 }} />}
+                  sx={{
+                    bgcolor: '#047857',
+                    '&:hover': { bgcolor: '#065f46' },
+                    textTransform: 'none',
+                    fontWeight: 700,
+                    borderRadius: 2,
+                    fontSize: '0.76rem',
+                  }}
+                >
+                  Ruta en Google Maps
+                </Button>
+              )}
+              <IconButton size="small" onClick={handleClearNearby} sx={{ color: '#065f46' }}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Stack>
+          </Box>
+
+          <Box sx={{ p: 1.75 }}>
+            {nearbyResult.target.mode === 'obra' && nearbyResult.target.lat === null && (
+              <Alert severity="info" sx={{ mb: 1.25, borderRadius: 2, py: 0.25 }}>
+                Esta obra destino no tiene coordenadas GPS registradas; la cercanía se estimó por coincidencia de población, municipio o área.
+              </Alert>
+            )}
+
+            {nearbyResult.withinRadius.length === 0 ? (
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                alignItems={{ xs: 'flex-start', sm: 'center' }}
+                justifyContent="space-between"
+                spacing={1.25}
+                sx={{ px: 0.5, py: 0.5 }}
+              >
+                <Typography variant="body2" sx={{ color: '#065f46', fontWeight: 600 }}>
+                  No hay obras pendientes de supervisar dentro de <strong>{nearbyResult.radiusKm} km</strong> de este punto.
+                  {nearbyResult.closestOutside && (
+                    <>
+                      {' '}La más cercana es{' '}
+                      <strong>
+                        {nearbyResult.closestOutside.item.obra.at || nearbyResult.closestOutside.item.obra.obra}
+                      </strong>{' '}
+                      ({[nearbyResult.closestOutside.item.obra.municipio, nearbyResult.closestOutside.item.obra.poblacion].filter(Boolean).join(' · ') || 'Sin ubicación'}) a{' '}
+                      <strong>{nearbyResult.closestOutside.distanceKm} km</strong>.
+                    </>
+                  )}
+                </Typography>
+
+                {nearbyResult.closestOutside && nearbyResult.closestOutside.distanceKm <= 60 && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      const nextRad = Math.min(40, Math.max(25, Math.ceil(nearbyResult.closestOutside!.distanceKm / 5) * 5));
+                      setNearbyRadiusKm(nextRad);
+                    }}
+                    sx={{
+                      borderColor: '#059669',
+                      color: '#047857',
+                      textTransform: 'none',
+                      fontWeight: 700,
+                      borderRadius: 2,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    Ampliar radio
+                  </Button>
+                )}
+              </Stack>
+            ) : (
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    md: 'repeat(2, minmax(0, 1fr))',
+                    xl: 'repeat(3, minmax(0, 1fr))',
+                  },
+                  gap: 1.25,
+                }}
+              >
+                {nearbyResult.withinRadius.map((match) => {
+                  const { item } = match;
+                  const urg = getUrgencyStyle(item.diasSinSupervisar);
+                  const isSaving = savingId === item.obra.id;
+                  const distBadgeColor =
+                    match.distanceKm <= 5
+                      ? { bg: '#dcfce7', color: '#15803d' }
+                      : match.distanceKm <= 15
+                        ? { bg: '#dbeafe', color: '#1d4ed8' }
+                        : { bg: '#fef3c7', color: '#b45309' };
+                  const distLabel =
+                    match.distanceSource === 'gps'
+                      ? `${match.distanceKm} km`
+                      : match.distanceSource === 'poblacion'
+                        ? 'Misma población'
+                        : match.distanceSource === 'municipio'
+                          ? 'Mismo municipio'
+                          : 'Misma área';
+
+                  const singleMapUrl =
+                    item.hasGps && item.lat !== null && item.lng !== null
+                      ? nearbyResult.target.lat !== null && nearbyResult.target.lng !== null
+                        ? `https://www.google.com/maps/dir/?api=1&origin=${nearbyResult.target.lat},${nearbyResult.target.lng}&destination=${item.lat},${item.lng}&travelmode=driving`
+                        : `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`
+                      : null;
+
+                  return (
+                    <Box
+                      key={item.obra.id}
+                      onClick={() =>
+                        setDetailTarget({
+                          item,
+                          dayIndex: match.scheduledDayIndex,
+                          dayKey: match.scheduledDayKey || formatYmd(new Date()),
+                        })
+                      }
+                      sx={{
+                        p: 1.35,
+                        borderRadius: 2,
+                        bgcolor: '#ffffff',
+                        border: '1px solid #bbf7d0',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                        '&:hover': {
+                          borderColor: '#059669',
+                          boxShadow: '0 4px 12px rgba(5, 150, 105, 0.12)',
+                        },
+                      }}
+                    >
+                      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={0.75}>
+                        <Typography variant="body2" noWrap sx={{ fontWeight: 800, color: '#0f172a' }}>
+                          {item.obra.at || item.obra.solicitudPo}
+                          {item.obra.obra ? ` · ${item.obra.obra}` : ''}
+                        </Typography>
+                        <Stack direction="row" spacing={0.5} flexShrink={0}>
+                          <Chip
+                            size="small"
+                            label={distLabel}
+                            sx={{
+                              height: 20,
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              bgcolor: distBadgeColor.bg,
+                              color: distBadgeColor.color,
+                            }}
+                          />
+                          <Chip
+                            size="small"
+                            label={urg.label}
+                            sx={{
+                              height: 20,
+                              fontSize: '0.66rem',
+                              fontWeight: 800,
+                              bgcolor: urg.bg,
+                              color: urg.color,
+                            }}
+                          />
+                        </Stack>
+                      </Stack>
+
+                      <Typography variant="caption" noWrap sx={{ display: 'block', color: '#475569', fontWeight: 600, mt: 0.4 }}>
+                        📍 {[item.obra.municipio, item.obra.poblacion].filter(Boolean).join(' · ') || 'Sin ubicación'}
+                        {item.obra.rd ? ` · ${item.obra.rd}` : ''}
+                      </Typography>
+
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="center"
+                        spacing={0.75}
+                        sx={{ mt: 0.9, pt: 0.75, borderTop: '1px dashed #e2e8f0' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Typography variant="caption" sx={{ color: '#64748b', fontSize: '0.7rem' }}>
+                          {match.scheduledDayName ? `📅 ${match.scheduledDayName}` : 'Pendiente'}
+                          {' · '}Campo: {formatShortDate(item.obra.fechaTerminoCampo)}
+                        </Typography>
+
+                        <Stack direction="row" spacing={0.5}>
+                          {singleMapUrl && (
+                            <Tooltip title="Ver ruta desde destino hasta esta obra en Google Maps">
+                              <IconButton
+                                size="small"
+                                component="a"
+                                href={singleMapUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                sx={{ p: 0.4, color: '#2563eb', bgcolor: '#eff6ff', '&:hover': { bgcolor: '#2563eb', color: '#ffffff' } }}
+                              >
+                                <DirectionsIcon sx={{ fontSize: 15 }} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                          <Button
+                            size="small"
+                            variant="contained"
+                            disabled={isSaving}
+                            onClick={(e) => handleOpenSuperviseModal(e, item, formatYmd(new Date()))}
+                            startIcon={
+                              isSaving ? (
+                                <CircularProgress size={12} color="inherit" />
+                              ) : (
+                                <CheckCircleOutlineIcon sx={{ fontSize: 14 }} />
+                              )
+                            }
+                            sx={{
+                              bgcolor: '#008E60',
+                              '&:hover': { bgcolor: '#00724d' },
+                              textTransform: 'none',
+                              fontWeight: 700,
+                              fontSize: '0.7rem',
+                              borderRadius: 1.5,
+                              py: 0.2,
+                              px: 1,
+                              minWidth: 0,
+                            }}
+                          >
+                            Supervisada
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    </Box>
+                  );
+                })}
+              </Box>
+            )}
+          </Box>
+        </Paper>
+      )}
 
       {/* Popover de parámetros del algoritmo */}
       <Popover

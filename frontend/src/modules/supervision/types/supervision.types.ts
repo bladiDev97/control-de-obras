@@ -53,3 +53,29 @@ export interface WeeklyScheduleResult {
   totalScheduled: number;
   totalKm: number;
 }
+
+export interface NearbyReferenceTarget {
+  mode: 'obra' | 'coords';
+  label: string;
+  subtitle?: string;
+  lat: number | null;
+  lng: number | null;
+  obra?: Obra;
+}
+
+export interface NearbySupervisionMatch {
+  item: SupervisionObraItem;
+  distanceKm: number;
+  distanceSource: DistanceSource;
+  scheduledDayName: string | null;
+  scheduledDayKey: string | null;
+  scheduledDayIndex: DayOfWeekIndex | null;
+}
+
+export interface NearbySupervisionResult {
+  target: NearbyReferenceTarget;
+  radiusKm: number;
+  withinRadius: NearbySupervisionMatch[];
+  closestOutside: NearbySupervisionMatch | null;
+  googleMapsRouteUrl: string | null;
+}

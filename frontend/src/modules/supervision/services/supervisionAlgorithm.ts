@@ -3,6 +3,9 @@ import {
   DayOfWeekIndex,
   DaySchedule,
   DistanceSource,
+  NearbyReferenceTarget,
+  NearbySupervisionMatch,
+  NearbySupervisionResult,
   SupervisionConfig,
   SupervisionObraItem,
   UrgencyLevel,
@@ -631,5 +634,196 @@ export function buildWeeklySupervisionSchedule(
     totalPending: allCandidates.length,
     totalScheduled,
     totalKm: Number(totalKm.toFixed(1)),
+  };
+}
+
+/**
+ * Parsea coordenadas ingresadas manualmente como texto libre o enlace de Google Maps.
+ * Soporta:
+ * - "19.5142, -101.6091" / "19.5142 -101.6091" / "19.5142; -101.6091"
+ * - Links de Google Maps con "@19.5142,-101.6091" o "query=19.5142,-101.6091" / "q=19.5142,-101.6091"
+ * - Corrige automáticamente si vienen invertidas (lng, lat) para México.
+ */
+export function parseFreeformCoords(input: string): { lat: number; lng: number } | null {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+
+  // 1. Intentar extraer desde URL de Google Maps (@lat,lng o query=lat,lng o q=lat,lng)
+  const urlMatch = raw.match(/(?:@|[?&](?:q|query)=)\s*(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/i);
+  const pairMatch =
+    urlMatch ||
+    raw.match(/^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]+\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+
+  if (!pairMatch) return null;
+
+  const first = Number(pairMatch[1]);
+  const second = Number(pairMatch[2]);
+  if (!Number.isFinite(first) || !Number.isFinite(second) || first === 0 || second === 0) {
+    return null;
+  }
+
+  let lat = first;
+  let lng = second;
+
+  // Corrección automática si vienen invertidas (México: lat ~14..33, lng ~-119..-86)
+  if (lat < -50 && lng > 10 && lng < 40) {
+    lat = second;
+    lng = first;
+  }
+
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return null;
+  }
+
+  // Exigir al menos parte decimal o coordenadas válidas de México para no confundir folios numéricos
+  if (!urlMatch && !raw.includes('.') && Math.abs(lat) > 35) {
+    return null;
+  }
+
+  return { lat, lng };
+}
+
+/**
+ * Busca obras pendientes de supervisar que queden de paso respecto a un punto GPS
+ * o a una obra que el personal irá a construir.
+ */
+export function findNearbySupervisionObras(
+  target: NearbyReferenceTarget,
+  schedule: WeeklyScheduleResult,
+  radiusKm: number,
+): NearbySupervisionResult {
+  const effectiveRadius = Math.max(1, radiusKm);
+
+  // Mapa rápido para saber en qué día del calendario quedó programada cada obra pendiente
+  const pendingWithDay: Array<{
+    item: SupervisionObraItem;
+    dayName: string | null;
+    dayKey: string | null;
+    dayIndex: DayOfWeekIndex | null;
+  }> = [];
+
+  for (const day of schedule.days) {
+    for (const item of day.items) {
+      pendingWithDay.push({
+        item,
+        dayName: `${day.shortName} ${day.dateDisplay}`,
+        dayKey: day.dayKey,
+        dayIndex: day.dayIndex,
+      });
+    }
+  }
+  for (const item of schedule.overflow) {
+    pendingWithDay.push({
+      item,
+      dayName: 'Sin cupo',
+      dayKey: null,
+      dayIndex: null,
+    });
+  }
+
+  const targetHasGps = target.lat !== null && target.lng !== null;
+  const targetPob = normalizeText(target.obra?.poblacion);
+  const targetMpio = normalizeText(target.obra?.municipio);
+  const targetArea = normalizeText(target.obra?.area || target.obra?.nombreArea);
+
+  const allMatches: NearbySupervisionMatch[] = [];
+
+  for (const entry of pendingWithDay) {
+    const { item } = entry;
+    // Excluir la misma obra si el usuario buscó una que ya está en pendientes
+    if (target.obra && item.obra.id === target.obra.id) continue;
+
+    let distanceKm = Number.POSITIVE_INFINITY;
+    let distanceSource: DistanceSource = null;
+
+    if (targetHasGps && item.hasGps && item.lat !== null && item.lng !== null) {
+      distanceKm = Number(haversineKm(target.lat as number, target.lng as number, item.lat, item.lng).toFixed(1));
+      distanceSource = 'gps';
+    } else if (target.obra) {
+      const itemPob = normalizeText(item.obra.poblacion);
+      const itemMpio = normalizeText(item.obra.municipio);
+      const itemArea = normalizeText(item.obra.area || item.obra.nombreArea);
+
+      if (targetPob && itemPob && targetPob === itemPob) {
+        distanceKm = 2;
+        distanceSource = 'poblacion';
+      } else if (targetMpio && itemMpio && targetMpio === itemMpio) {
+        distanceKm = 10;
+        distanceSource = 'municipio';
+      } else if (targetArea && itemArea && targetArea === itemArea) {
+        distanceKm = 20;
+        distanceSource = 'area';
+      }
+    }
+
+    if (Number.isFinite(distanceKm)) {
+      allMatches.push({
+        item,
+        distanceKm,
+        distanceSource,
+        scheduledDayName: entry.dayName,
+        scheduledDayKey: entry.dayKey,
+        scheduledDayIndex: entry.dayIndex,
+      });
+    }
+  }
+
+  allMatches.sort((a, b) => {
+    if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm;
+    return b.item.diasSinSupervisar - a.item.diasSinSupervisar;
+  });
+
+  const withinRadius = allMatches.filter((m) => m.distanceKm <= effectiveRadius);
+  const closestOutside = allMatches.find((m) => m.distanceKm > effectiveRadius) || null;
+
+  // Construir ruta de Google Maps saliendo desde el punto/obra de construcción pasando por las obras cercanas con GPS
+  let googleMapsRouteUrl: string | null = null;
+  const gpsNearby = withinRadius.filter(
+    (m) => m.item.hasGps && m.item.lat !== null && m.item.lng !== null,
+  );
+
+  if (targetHasGps && gpsNearby.length > 0) {
+    // Ordenar paradas desde el punto de referencia con Nearest Neighbor
+    const remaining = [...gpsNearby];
+    const orderedStops: Array<{ lat: number; lng: number }> = [];
+    let curLat = target.lat as number;
+    let curLng = target.lng as number;
+
+    while (remaining.length > 0) {
+      let bestIdx = 0;
+      let bestDist = haversineKm(curLat, curLng, remaining[0].item.lat as number, remaining[0].item.lng as number);
+      for (let i = 1; i < remaining.length; i++) {
+        const d = haversineKm(curLat, curLng, remaining[i].item.lat as number, remaining[i].item.lng as number);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      const next = remaining.splice(bestIdx, 1)[0];
+      curLat = next.item.lat as number;
+      curLng = next.item.lng as number;
+      orderedStops.push({ lat: curLat, lng: curLng });
+    }
+
+    const destination = orderedStops[orderedStops.length - 1];
+    const waypoints = orderedStops
+      .slice(0, -1)
+      .map((s) => `${s.lat},${s.lng}`)
+      .join('|');
+    const origin = `${target.lat},${target.lng}`;
+    googleMapsRouteUrl =
+      waypoints.length > 0
+        ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${destination.lat},${destination.lng}&waypoints=${encodeURIComponent(waypoints)}&travelmode=driving`
+        : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${destination.lat},${destination.lng}&travelmode=driving`;
+  } else if (gpsNearby.length > 0) {
+    googleMapsRouteUrl = buildGoogleMapsRouteUrl(gpsNearby.map((m) => m.item));
+  }
+
+  return {
+    target,
+    radiusKm: effectiveRadius,
+    withinRadius,
+    closestOutside,
+    googleMapsRouteUrl,
   };
 }

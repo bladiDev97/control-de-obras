@@ -23,3 +23,8 @@ No se incluyen obras en proceso sin fecha de término en campo ni obras pendient
 ## 4. Registro de Supervisión y Refresco Semanal
 - Al hacer clic en **Supervisada** sobre una obra y confirmar la fecha, se guarda `fechaSupervision` en DynamoDB (`POST /obras/update`) y la obra desaparece inmediatamente del calendario.
 - Al iniciar cada nueva semana (lunes), el calendario recalcula rutas limpias automáticamente con las obras que sigan sin `fechaSupervision`.
+
+## 5. Buscador de Obras "De Paso" (Por Obra a Construir o Coordenadas)
+- En la barra superior del calendario se puede seleccionar cualquier **obra de la zona** (en proceso, por asignar, etc.) o pegar **coordenadas GPS** (`lat, lng` o enlace de Google Maps) junto con un radio de búsqueda (`5` a `40 km`, por defecto `15 km`).
+- Calcula la distancia geodésica (Haversine, o respaldo por población/municipio/área si no hay GPS) contra todas las obras pendientes de supervisar, ordenándolas de la más cercana a la más lejana.
+- Muestra un panel de resultados con distancia en km, enlace de **Ruta en Google Maps** saliendo desde el punto/obra destino pasando por las obras de paso, acceso rápido a **Supervisada**, y resalta visualmente dichas obras en las tarjetas del calendario semanal.

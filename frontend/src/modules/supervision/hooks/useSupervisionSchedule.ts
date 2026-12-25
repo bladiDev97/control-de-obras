@@ -242,6 +242,7 @@ export function useSupervisionSchedule() {
   const hasManualOverrides = Object.keys(manualOverrides).length > 0;
 
   return {
+    allObras: obras,
     schedule,
     loading,
     error,
