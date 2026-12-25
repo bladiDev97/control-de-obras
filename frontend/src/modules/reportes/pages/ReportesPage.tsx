@@ -259,7 +259,7 @@ export default function ReportesPage() {
       const printWindow = window.open('', '_blank');
       if (!printWindow) return;
 
-      const fechaConciliacion = getFechaConciliacion(detail.fechaCapitalizacion, detail.fechaTerminoCampo, usarReglaConciliacion);
+      const fechaConciliacion = getFechaConciliacion(detail.fechaCapitalizacion, detail.fechaFinConstruccion, usarReglaConciliacion);
       const fechaConciliacionText = formatLongDate(fechaConciliacion || detail.fechaCapitalizacion);
       const dateText = type === 'oficio'
         ? formatLongDate(detail.fechaAsignacion)

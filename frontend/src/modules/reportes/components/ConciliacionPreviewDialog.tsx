@@ -95,7 +95,7 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
   const handlePrint = () => {
     if (!previewData) return;
     try {
-      const fechaConciliacionText = formatDateSpanish(getFechaConciliacion(previewData.fechaCapitalizacion, previewData.fechaTerminoCampo, usarReglaFecha));
+      const fechaConciliacionText = formatDateSpanish(getFechaConciliacion(previewData.fechaCapitalizacion, previewData.fechaFinConstruccion, usarReglaFecha));
       const dateText = fechaConciliacionText;
       const consecutivo = previewData.numeroOficio
         ? previewData.numeroOficio
@@ -295,7 +295,7 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
                     Asunto: Conciliación de Obra
                   </Box>
                   <Box sx={{ textAlign: 'right', fontSize: '13px', mb: '30px' }}>
-                    {zonaLocationStr}, {formatDateSpanish(getFechaConciliacion(previewData.fechaCapitalizacion, previewData.fechaTerminoCampo, usarReglaFecha))}
+                    {zonaLocationStr}, {formatDateSpanish(getFechaConciliacion(previewData.fechaCapitalizacion, previewData.fechaFinConstruccion, usarReglaFecha))}
                   </Box>
                   <Box sx={{ fontSize: '13px', mb: '25px', lineHeight: '1.4' }}>
                     <Box component="div" sx={{ fontWeight: 'bold' }}>{adminNombre.toUpperCase()}</Box>
@@ -303,7 +303,7 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
                     <Box component="div">{adminZona}</Box>
                   </Box>
                   <Box sx={{ textAlign: 'justify', fontSize: '13px', mb: '20px', textJustify: 'inter-word' }}>
-                    Por medio del presente le informo a usted, que la R.D. <strong>{previewData.rd || 'N/A'}</strong> con número de AT <strong>{previewData.at || 'N/A'}</strong>, número de activo <strong>{previewData.activo || 'N/A'}</strong> y número orden <strong>{previewData.orden || 'N/A'}</strong>, construida bajo el amparo del contrato <strong>{previewData.contrato || 'N/A'}</strong> quedo conciliada el día <strong>{formatDateSpanish(getFechaConciliacion(previewData.fechaCapitalizacion, previewData.fechaTerminoCampo, usarReglaFecha))}</strong>, por lo anterior solicitamos que a partir de recibir el presente no se afecte ningún movimiento de materiales con cargo al activo de la obra.
+                    Por medio del presente le informo a usted, que la R.D. <strong>{previewData.rd || 'N/A'}</strong> con número de AT <strong>{previewData.at || 'N/A'}</strong>, número de activo <strong>{previewData.activo || 'N/A'}</strong> y número orden <strong>{previewData.orden || 'N/A'}</strong>, construida bajo el amparo del contrato <strong>{previewData.contrato || 'N/A'}</strong> quedo conciliada el día <strong>{formatDateSpanish(getFechaConciliacion(previewData.fechaCapitalizacion, previewData.fechaFinConstruccion, usarReglaFecha))}</strong>, por lo anterior solicitamos que a partir de recibir el presente no se afecte ningún movimiento de materiales con cargo al activo de la obra.
                   </Box>
                   <Box sx={{ textAlign: 'justify', fontSize: '13px', mb: '20px', textJustify: 'inter-word' }}>
                     Adicionalmente le informo que la empresa contratista responsable de la construcción de la obra no tiene ninguna inconformidad con lo indicado, firmando de consentimiento el presente documento.<br />

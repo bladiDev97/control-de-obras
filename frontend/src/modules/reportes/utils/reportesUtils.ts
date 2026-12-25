@@ -161,9 +161,16 @@ export const resolveFechaCompromisoOficio = (obra?: {
   return '';
 };
 
+/**
+ * Calcula la fecha de conciliación de obra aplicando la Regla +19d respecto a
+ * fechaFinConstruccion (Fecha de Término oficial de sistema / SIAD PLUS):
+ * - Si usarRegla === false: fecha local de hoy.
+ * - Si (fechaCapitalizacion - fechaFinConstruccion) > 20 días: fechaFinConstruccion + 19 días.
+ * - En caso contrario: fechaCapitalizacion.
+ */
 export const getFechaConciliacion = (
   fechaCapitalizacion?: string,
-  fechaTerminoCampo?: string,
+  fechaFinConstruccion?: string,
   usarRegla: boolean = true,
 ): string => {
   if (!usarRegla) {
@@ -172,38 +179,11 @@ export const getFechaConciliacion = (
   }
 
   if (!fechaCapitalizacion) return getLocalTodayIso();
-  if (!fechaTerminoCampo) return fechaCapitalizacion;
+  if (!fechaFinConstruccion) return fechaCapitalizacion;
 
   try {
-    const parseDate = (str: string): Date | null => {
-      const datePart = str.split('T')[0].replace(/\.+$/, '').trim();
-      let parts: string[] = [];
-      if (datePart.includes('-')) {
-        parts = datePart.split('-');
-      } else if (datePart.includes('/')) {
-        parts = datePart.split('/');
-      } else if (datePart.includes('.')) {
-        parts = datePart.split('.');
-      }
-      if (parts.length !== 3) return null;
-      let y = parseInt(parts[0], 10);
-      let m = parseInt(parts[1], 10) - 1;
-      let d = parseInt(parts[2], 10);
-
-      if (y < 100) {
-        if (parts[2].length === 4) {
-          y = parseInt(parts[2], 10);
-          d = parseInt(parts[0], 10);
-        } else {
-          return null;
-        }
-      }
-      const dt = new Date(y, m, d);
-      return isNaN(dt.getTime()) ? null : dt;
-    };
-
-    const capDate = parseDate(fechaCapitalizacion);
-    const termDate = parseDate(fechaTerminoCampo);
+    const capDate = parseLocalDate(fechaCapitalizacion);
+    const termDate = parseLocalDate(fechaFinConstruccion);
 
     if (!capDate) return fechaCapitalizacion;
     if (!termDate) return fechaCapitalizacion;
