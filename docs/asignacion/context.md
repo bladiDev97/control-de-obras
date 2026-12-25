@@ -1,9 +1,9 @@
 # Contexto actual — Asignación
 
-Última actualización: 2026-11-08
+Última actualización: 2026-12-25
 
 ## Estado general
-Implementado como parte del módulo de obras (`src/modules/obras/`) y en el backend (`ObraController`, `ObraService`). Incluye el flujo completo de asignación, reasignación y generación de oficio PDF.
+Implementado como parte del módulo de obras (`src/modules/obras/`) y en el backend (`ObraController`, `ObraService`). Incluye el flujo completo de asignación, reasignación, cálculo automático de fecha compromiso de término (`fechaProgramada`) y generación de oficio PDF.
 
 ## Qué está implementado
 - [x] Asignación de obras con generación de oficio consecutivo auditado.
@@ -12,6 +12,10 @@ Implementado como parte del módulo de obras (`src/modules/obras/`) y en el back
 - [x] Preservación del plano técnico existente en el nuevo oficio de asignación.
 - [x] Estampado de firma digital del supervisor en el PDF del oficio.
 - [x] Botón de reasignación en la vista de obras con validación de permisos.
+- [x] Algoritmo de Fecha Compromiso de Término (`fechaProgramada`) al asignar obra (editable manualmente) y reflejado tanto en el PDF enviado por correo (`ObraService.sendAssignmentNotificationEmail`) como en la vista previa/impresión de Reportes (`OficioPreviewDialog.tsx` y `ReportesPage.tsx`):
+  - `SSEEBRA` / `APORTACIONES` de 28 días: `fechaPago + 20 días hábiles` (lunes a viernes).
+  - `SSEEBRA` / `APORTACIONES` de 9 días (o default): `fechaPago + 9 días hábiles` (lunes a viernes).
+  - `RPT` y `FSUE`: captura directa en el campo `Fecha Programada` al momento de asignar.
 
 ## Qué falta implementar
 - [ ] Integración de notificaciones de asignación por WhatsApp como alternativa al correo.

@@ -15,7 +15,11 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import PrintIcon from '@mui/icons-material/Print';
 import { ConfiguracionFirmas } from './ConfiguracionFirmas';
-import { formatDateSpanish, getLocalTodayIso } from '../utils/reportesUtils';
+import {
+  formatDateSpanish,
+  getLocalTodayIso,
+  resolveFechaCompromisoOficio,
+} from '../utils/reportesUtils';
 
 interface OficioPreviewDialogProps {
   open: boolean;
@@ -85,7 +89,7 @@ export const OficioPreviewDialog: React.FC<OficioPreviewDialogProps> = ({
     if (!previewData) return;
     try {
       const dateText = formatDateSpanish(previewData.fechaAsignacion || getLocalTodayIso());
-      const limitDateText = formatDateSpanish(previewData.fechaFinConstruccion || '');
+      const limitDateText = formatDateSpanish(resolveFechaCompromisoOficio(previewData));
       const consecutivo = previewData.numeroOficio
         ? previewData.numeroOficio
         : previewData.oficioConsecutivo
@@ -318,7 +322,7 @@ export const OficioPreviewDialog: React.FC<OficioPreviewDialogProps> = ({
                     </Box>
 
                     <Box sx={{ fontSize: '13px', mb: '20px' }}>
-                      La cual deberá quedar terminada a más tardar en la siguiente fecha: {formatDateSpanish(previewData.fechaFinConstruccion || '')}.<br />
+                      La cual deberá quedar terminada a más tardar en la siguiente fecha: {formatDateSpanish(resolveFechaCompromisoOficio(previewData))}.<br />
                       Se adjunta al presente, plano del proyecto.<br />
                       Sin otro particular de momento, quedo de Usted.
                     </Box>

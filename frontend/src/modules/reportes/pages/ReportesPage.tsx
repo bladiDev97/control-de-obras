@@ -37,7 +37,11 @@ import { AvisoSuspensionTab } from '../components/AvisoSuspensionTab';
 import { AvisoSuspensionMtTab } from '../components/AvisoSuspensionMtTab';
 import { EtiquetasTab } from '../components/EtiquetasTab';
 import { useEtiquetas } from '../hooks/useEtiquetas';
-import { getFechaConciliacion, getLocalTodayIso } from '../utils/reportesUtils';
+import {
+  getFechaConciliacion,
+  getLocalTodayIso,
+  resolveFechaCompromisoOficio,
+} from '../utils/reportesUtils';
 
 export default function ReportesPage() {
   const [obras, setObras] = useState<Obra[]>([]);
@@ -260,7 +264,8 @@ export default function ReportesPage() {
       const dateText = type === 'oficio'
         ? formatLongDate(detail.fechaAsignacion)
         : fechaConciliacionText;
-      const limitDateText = formatLongDate(detail.fechaFinConstruccion);
+      const limitDateIso = resolveFechaCompromisoOficio(detail);
+      const limitDateText = limitDateIso ? formatLongDate(limitDateIso) : 'N/A';
       const consecutivo = detail.numeroOficio 
         ? detail.numeroOficio
         : detail.oficioConsecutivo 

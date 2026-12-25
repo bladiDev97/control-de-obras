@@ -23,6 +23,10 @@ import ReusableModal from '../../../components/Modal/ReusableModal';
 import { AppleLoadingOverlay } from '../../../components/Modal/AppleLoadingOverlay';
 import UploadPdf from '../../../components/UploadPdf/UploadPdf';
 import { Obra } from '../types/obra.types';
+import {
+  calculateFechaCompromisoTermino,
+  getLocalTodayIso,
+} from '../../reportes/utils/reportesUtils';
 
 // Declare global augmentation for the geo map window reference
 declare global { interface Window { __geoMapWindow?: Window | null } }
@@ -82,7 +86,7 @@ export default function ObrasPage() {
     municipio: '',
     fechaProgramada: '',
     fechaPago: '',
-    fechaAsignacion: new Date().toISOString().slice(0, 10),
+    fechaAsignacion: getLocalTodayIso(),
     contrato: '',
     contratista: '',
     fechaAut: '',
@@ -172,6 +176,11 @@ export default function ObrasPage() {
   };
 
   const openAssignModal = (row: Obra, isReassign = false) => {
+    const initialFechaPago = formatDateForInput((row as any).fechaPago || '');
+    const initialDias = (row as any).diasObraAPORTACIONES || '';
+    const existingFechaProg = formatDateForInput((row as any).fechaProgramada || '');
+    const autoFechaProg = calculateFechaCompromisoTermino(row.tipoObra, initialFechaPago, initialDias);
+
     setAssigning(row);
     setAssignForm({
       at: row.at || '',
@@ -182,9 +191,9 @@ export default function ObrasPage() {
       nombreSolicitante: row.nombreSolicitante || '',
       poblacion: (row as any).poblacion || '',
       municipio: (row as any).municipio || '',
-      fechaProgramada: formatDateForInput((row as any).fechaProgramada || ''),
-      fechaPago: formatDateForInput((row as any).fechaPago || ''),
-      fechaAsignacion: isReassign && row.fechaAsignacion ? formatDateForInput(row.fechaAsignacion) : new Date().toISOString().slice(0, 10),
+      fechaProgramada: existingFechaProg || autoFechaProg,
+      fechaPago: initialFechaPago,
+      fechaAsignacion: isReassign && row.fechaAsignacion ? formatDateForInput(row.fechaAsignacion) : getLocalTodayIso(),
       contrato: row.contrato || '',
       contratista: (row as any).contratista || (row.contrato === 'ADMON' ? 'POR ADMINISTRACIÓN' : ''),
       fechaAut: formatDateForInput((row as any).fechaAut || ''),
@@ -196,7 +205,7 @@ export default function ObrasPage() {
       coordenadaX: (row as any).coordenadaX || '',
       coordenadaY: (row as any).coordenadaY || '',
       area: (row as any).area || '',
-      diasObraAPORTACIONES: (row as any).diasObraAPORTACIONES || '',
+      diasObraAPORTACIONES: initialDias,
     });
     setPlanoPdf(null);
   };
@@ -1060,9 +1069,19 @@ export default function ObrasPage() {
               label="Tipo de Obra"
               size="small"
               value={assignForm.tipoObra}
-              onChange={(e) =>
-                setAssignForm({ ...assignForm, tipoObra: e.target.value })
-              }
+              onChange={(e) => {
+                const newTipo = e.target.value;
+                const autoFecha = calculateFechaCompromisoTermino(
+                  newTipo,
+                  assignForm.fechaPago,
+                  assignForm.diasObraAPORTACIONES,
+                );
+                setAssignForm({
+                  ...assignForm,
+                  tipoObra: newTipo,
+                  fechaProgramada: autoFecha || assignForm.fechaProgramada,
+                });
+              }}
               fullWidth
             >
               <MenuItem value="SSEEBRA">SSEEBRA</MenuItem>
@@ -1070,7 +1089,7 @@ export default function ObrasPage() {
               <MenuItem value="FSUE">FSUE</MenuItem>
             </TextField>
 
-            {assignForm.tipoObra === 'APORTACIONES' ? (
+            {(assignForm.tipoObra === 'SSEEBRA' || assignForm.tipoObra === 'APORTACIONES') ? (
               <>
                 <TextField
                   label="Fecha de Pago"
@@ -1078,25 +1097,48 @@ export default function ObrasPage() {
                   size="small"
                   InputLabelProps={{ shrink: true }}
                   value={assignForm.fechaPago}
-                  onChange={(e) =>
-                    setAssignForm({ ...assignForm, fechaPago: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const newFechaPago = e.target.value;
+                    const autoFecha = calculateFechaCompromisoTermino(
+                      assignForm.tipoObra,
+                      newFechaPago,
+                      assignForm.diasObraAPORTACIONES,
+                    );
+                    setAssignForm({
+                      ...assignForm,
+                      fechaPago: newFechaPago,
+                      fechaProgramada: autoFecha || assignForm.fechaProgramada,
+                    });
+                  }}
                   fullWidth
                 />
                 <TextField
-                  label="Días SSEEBRA"
-                  type="number"
+                  select
+                  label="Plazo SSEEBRA"
                   size="small"
-                  value={assignForm.diasObraAPORTACIONES}
-                  onChange={(e) =>
-                    setAssignForm({ ...assignForm, diasObraAPORTACIONES: e.target.value })
-                  }
+                  value={Number(assignForm.diasObraAPORTACIONES) === 28 ? '28' : '9'}
+                  onChange={(e) => {
+                    const newDias = e.target.value;
+                    const autoFecha = calculateFechaCompromisoTermino(
+                      assignForm.tipoObra,
+                      assignForm.fechaPago,
+                      newDias,
+                    );
+                    setAssignForm({
+                      ...assignForm,
+                      diasObraAPORTACIONES: newDias,
+                      fechaProgramada: autoFecha || assignForm.fechaProgramada,
+                    });
+                  }}
                   fullWidth
-                />
+                >
+                  <MenuItem value="9">9 días (+9 hábiles)</MenuItem>
+                  <MenuItem value="28">28 días (+20 hábiles)</MenuItem>
+                </TextField>
               </>
             ) : (assignForm.tipoObra === 'RPT' || assignForm.tipoObra === 'FSUE') ? (
               <TextField
-                label="Fecha Programada"
+                label="Fecha Programada (Compromiso)"
                 type="date"
                 size="small"
                 InputLabelProps={{ shrink: true }}
@@ -1110,6 +1152,27 @@ export default function ObrasPage() {
               <div style={{ width: '100%' }} />
             )}
           </div>
+
+          {(assignForm.tipoObra === 'SSEEBRA' || assignForm.tipoObra === 'APORTACIONES') && (
+            <div style={{ display: 'flex', gap: '16px' }}>
+              <TextField
+                label="Fecha Programada (Compromiso de Término)"
+                type="date"
+                size="small"
+                InputLabelProps={{ shrink: true }}
+                value={assignForm.fechaProgramada}
+                onChange={(e) =>
+                  setAssignForm({ ...assignForm, fechaProgramada: e.target.value })
+                }
+                helperText={
+                  Number(assignForm.diasObraAPORTACIONES) === 28
+                    ? 'Calculada automáticamente: Fecha de Pago + 20 días hábiles (editable)'
+                    : 'Calculada automáticamente: Fecha de Pago + 9 días hábiles (editable)'
+                }
+                fullWidth
+              />
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: '16px' }}>
             <TextField
@@ -1519,7 +1582,7 @@ export default function ObrasPage() {
                     </div>
                   </div>
 
-                  {/* Fecha de Término / Límite */}
+                  {/* Fecha Programada (Compromiso de Término) */}
                   <div
                     style={{
                       backgroundColor: '#f8fafc',
@@ -1547,10 +1610,16 @@ export default function ObrasPage() {
                     </div>
                     <div>
                       <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>
-                        Fin Construcción / Término
+                        Fecha Programada
                       </span>
                       <strong style={{ fontSize: '0.95rem', color: '#0f172a' }}>
-                        {previewObra.fechaFinConstruccion || (previewObra as any).fechaTermino || 'Sin registrar'}
+                        {previewObra.fechaProgramada ||
+                          calculateFechaCompromisoTermino(
+                            previewObra.tipoObra,
+                            previewObra.fechaPago,
+                            previewObra.diasObraAPORTACIONES,
+                          ) ||
+                          'Sin registrar'}
                       </strong>
                     </div>
                   </div>
@@ -1952,7 +2021,13 @@ export default function ObrasPage() {
                         siadRetiro: (row as any).siadRetiro || '',
                         ordenRetiro: (row as any).ordenRetiro || '',
                         fechaPago: formatDateForInput((row as any).fechaPago),
-                        fechaProgramada: formatDateForInput((row as any).fechaProgramada),
+                        fechaProgramada:
+                          formatDateForInput((row as any).fechaProgramada) ||
+                          calculateFechaCompromisoTermino(
+                            row.tipoObra,
+                            formatDateForInput((row as any).fechaPago),
+                            (row as any).diasObraAPORTACIONES,
+                          ),
                         fechaAut: formatDateForInput((row as any).fechaAut),
                         fechaSupervision: formatDateForInput((row as any).fechaSupervision),
                         fechaAsignacion: formatDateForInput(row.fechaAsignacion),
@@ -2344,7 +2419,19 @@ export default function ObrasPage() {
               label="Tipo de Obra"
               size="small"
               value={editForm.tipoObra}
-              onChange={(e) => setEditForm({ ...editForm, tipoObra: e.target.value })}
+              onChange={(e) => {
+                const newTipo = e.target.value;
+                const autoFecha = calculateFechaCompromisoTermino(
+                  newTipo,
+                  editForm.fechaPago,
+                  editForm.diasObraAPORTACIONES,
+                );
+                setEditForm({
+                  ...editForm,
+                  tipoObra: newTipo,
+                  fechaProgramada: autoFecha || editForm.fechaProgramada,
+                });
+              }}
               fullWidth
             >
               <MenuItem value="SSEEBRA">SSEEBRA</MenuItem>
@@ -2352,7 +2439,7 @@ export default function ObrasPage() {
               <MenuItem value="FSUE">FSUE</MenuItem>
             </TextField>
 
-            {editForm.tipoObra === 'APORTACIONES' ? (
+            {(editForm.tipoObra === 'SSEEBRA' || editForm.tipoObra === 'APORTACIONES') ? (
               <>
                 <TextField
                   label="Fecha de Pago"
@@ -2360,21 +2447,48 @@ export default function ObrasPage() {
                   size="small"
                   InputLabelProps={{ shrink: true }}
                   value={editForm.fechaPago}
-                  onChange={(e) => setEditForm({ ...editForm, fechaPago: e.target.value })}
+                  onChange={(e) => {
+                    const newFechaPago = e.target.value;
+                    const autoFecha = calculateFechaCompromisoTermino(
+                      editForm.tipoObra,
+                      newFechaPago,
+                      editForm.diasObraAPORTACIONES,
+                    );
+                    setEditForm({
+                      ...editForm,
+                      fechaPago: newFechaPago,
+                      fechaProgramada: autoFecha || editForm.fechaProgramada,
+                    });
+                  }}
                   fullWidth
                 />
                 <TextField
-                  label="Días SSEEBRA"
-                  type="number"
+                  select
+                  label="Plazo SSEEBRA"
                   size="small"
-                  value={editForm.diasObraAPORTACIONES}
-                  onChange={(e) => setEditForm({ ...editForm, diasObraAPORTACIONES: e.target.value })}
+                  value={Number(editForm.diasObraAPORTACIONES) === 28 ? '28' : '9'}
+                  onChange={(e) => {
+                    const newDias = e.target.value;
+                    const autoFecha = calculateFechaCompromisoTermino(
+                      editForm.tipoObra,
+                      editForm.fechaPago,
+                      newDias,
+                    );
+                    setEditForm({
+                      ...editForm,
+                      diasObraAPORTACIONES: newDias,
+                      fechaProgramada: autoFecha || editForm.fechaProgramada,
+                    });
+                  }}
                   fullWidth
-                />
+                >
+                  <MenuItem value="9">9 días (+9 hábiles)</MenuItem>
+                  <MenuItem value="28">28 días (+20 hábiles)</MenuItem>
+                </TextField>
               </>
             ) : (editForm.tipoObra === 'RPT' || editForm.tipoObra === 'FSUE') ? (
               <TextField
-                label="Fecha Programada"
+                label="Fecha Programada (Compromiso)"
                 type="date"
                 size="small"
                 InputLabelProps={{ shrink: true }}
@@ -2386,6 +2500,25 @@ export default function ObrasPage() {
               <div style={{ width: '100%' }} />
             )}
           </div>
+
+          {(editForm.tipoObra === 'SSEEBRA' || editForm.tipoObra === 'APORTACIONES') && (
+            <div style={{ display: 'flex', gap: '16px' }}>
+              <TextField
+                label="Fecha Programada (Compromiso de Término)"
+                type="date"
+                size="small"
+                InputLabelProps={{ shrink: true }}
+                value={editForm.fechaProgramada}
+                onChange={(e) => setEditForm({ ...editForm, fechaProgramada: e.target.value })}
+                helperText={
+                  Number(editForm.diasObraAPORTACIONES) === 28
+                    ? 'Calculada automáticamente: Fecha de Pago + 20 días hábiles (editable)'
+                    : 'Calculada automáticamente: Fecha de Pago + 9 días hábiles (editable)'
+                }
+                fullWidth
+              />
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: '16px' }}>
             <TextField

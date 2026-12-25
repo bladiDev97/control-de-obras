@@ -483,6 +483,18 @@ export class ObraService {
       updatedData.contratista = 'POR ADMINISTRACIÓN';
     }
 
+    // Calcular fechaProgramada (compromiso de término) si no fue enviada explícitamente y aplica regla SSEEBRA
+    if (!updatedData.fechaProgramada || String(updatedData.fechaProgramada).trim() === '') {
+      const autoFechaProgramada = this.calculateFechaCompromiso(
+        updatedData.tipoObra,
+        updatedData.fechaPago,
+        updatedData.diasObraAPORTACIONES,
+      );
+      if (autoFechaProgramada) {
+        updatedData.fechaProgramada = autoFechaProgramada;
+      }
+    }
+
     updatedData.estatus = this.determineEstatus(updatedData);
 
     // 1. Fast validation of contract & emails before updating DB (only for external contractors)
@@ -903,8 +915,9 @@ export class ObraService {
       const padding = String(consecutivoNum).padStart(4, '0');
       const consecutivo = `CONS. ZONA -${padding}/${obra.anio || new Date().getFullYear().toString()}`;
 
-      const dateText = this.formatLongDate(obra.fechaAsignacion || new Date().toISOString().slice(0, 10));
-      const limitDateText = this.formatLongDate(obra.fechaTerminoCampo || new Date().toISOString().slice(0, 10));
+      const dateText = this.formatLongDate(obra.fechaAsignacion || this.getLocalTodayIso());
+      const fechaCompromiso = this.resolveFechaCompromisoOficio(obra);
+      const limitDateText = fechaCompromiso ? this.formatLongDate(fechaCompromiso) : 'N/A';
 
       const pdfData = {
         consecutivo,
@@ -1156,14 +1169,118 @@ export class ObraService {
     }
   }
 
+  private getLocalTodayIso(): string {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  private parseLocalDate(dateStr?: string): Date | null {
+    if (!dateStr) return null;
+    const datePart = String(dateStr).split('T')[0].split(' ')[0].replace(/\.+$/, '').trim();
+    if (!datePart) return null;
+
+    let parts: string[] = [];
+    if (datePart.includes('-')) {
+      parts = datePart.split('-');
+    } else if (datePart.includes('/')) {
+      parts = datePart.split('/');
+    } else if (datePart.includes('.')) {
+      parts = datePart.split('.');
+    }
+    if (parts.length !== 3) return null;
+
+    let y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10) - 1;
+    let d = parseInt(parts[2], 10);
+
+    if (parts[0].length < 4) {
+      if (parts[2].length === 4) {
+        y = parseInt(parts[2], 10);
+        d = parseInt(parts[0], 10);
+      } else {
+        return null;
+      }
+    }
+
+    if (isNaN(y) || isNaN(m) || isNaN(d) || m < 0 || m > 11 || d < 1 || d > 31) {
+      return null;
+    }
+    const dt = new Date(y, m, d);
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+
+  private addBusinessDaysIso(dateStr?: string, businessDays?: number): string {
+    if (!dateStr || !businessDays || businessDays <= 0) return '';
+    const baseDate = this.parseLocalDate(dateStr);
+    if (!baseDate) return '';
+
+    const result = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+    let added = 0;
+    while (added < businessDays) {
+      result.setDate(result.getDate() + 1);
+      const dayOfWeek = result.getDay();
+      if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+        added += 1;
+      }
+    }
+    const yyyy = result.getFullYear();
+    const mm = String(result.getMonth() + 1).padStart(2, '0');
+    const dd = String(result.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  /**
+   * Calcula la fecha compromiso de término (fechaProgramada) para obras SSEEBRA / APORTACIONES:
+   * - 28 días: fechaPago + 20 días hábiles
+   * - 9 días (o default): fechaPago + 9 días hábiles
+   * - RPT / FSUE: se captura manualmente en fechaProgramada al asignar
+   */
+  private calculateFechaCompromiso(
+    tipoObra?: string,
+    fechaPago?: string,
+    diasObraAPORTACIONES?: number | string,
+  ): string {
+    const tipo = String(tipoObra || '').trim().toUpperCase();
+    if (tipo !== 'SSEEBRA' && tipo !== 'APORTACIONES') {
+      return '';
+    }
+    if (!fechaPago || String(fechaPago).trim() === '') {
+      return '';
+    }
+    const diasHabiles = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
+    return this.addBusinessDaysIso(fechaPago, diasHabiles);
+  }
+
+  private resolveFechaCompromisoOficio(obra: Partial<IObra>): string {
+    if (obra.fechaProgramada && String(obra.fechaProgramada).trim() !== '') {
+      return String(obra.fechaProgramada).trim();
+    }
+    const calculated = this.calculateFechaCompromiso(
+      obra.tipoObra,
+      obra.fechaPago,
+      obra.diasObraAPORTACIONES,
+    );
+    if (calculated) return calculated;
+    if (obra.fechaFinConstruccion && String(obra.fechaFinConstruccion).trim() !== '') {
+      return String(obra.fechaFinConstruccion).trim();
+    }
+    if (obra.fechaTerminoCampo && String(obra.fechaTerminoCampo).trim() !== '') {
+      return String(obra.fechaTerminoCampo).trim();
+    }
+    return '';
+  }
+
   private formatLongDate(dateStr?: string): string {
     if (!dateStr) return 'N/A';
     try {
-      const parts = dateStr.split('-');
-      if (parts.length !== 3) return dateStr;
-      const year = parts[0];
-      const monthIndex = parseInt(parts[1], 10) - 1;
-      const day = parseInt(parts[2], 10);
+      const parsed = this.parseLocalDate(dateStr);
+      if (!parsed) return dateStr;
+      const year = parsed.getFullYear();
+      const monthIndex = parsed.getMonth();
+      const day = parsed.getDate();
       const months = [
         'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
         'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
@@ -2199,12 +2316,17 @@ export class ObraService {
     const padding = String(consecutivoNum || 0).padStart(4, '0');
     const year = obra.anio || new Date().getFullYear().toString();
     const numeroOficio = `CONS. ZONA -${padding}/${year}`;
+    const resolvedFechaProgramada =
+      obra.fechaProgramada && String(obra.fechaProgramada).trim() !== ''
+        ? obra.fechaProgramada
+        : this.calculateFechaCompromiso(obra.tipoObra, obra.fechaPago, obra.diasObraAPORTACIONES) || '';
 
     return {
       ...obra,
       anio: year,
       oficioConsecutivo: consecutivoNum,
       numeroOficio,
+      fechaProgramada: resolvedFechaProgramada,
     };
   }
 }
