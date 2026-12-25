@@ -1212,20 +1212,13 @@ export class ObraService {
     return isNaN(dt.getTime()) ? null : dt;
   }
 
-  private addBusinessDaysIso(dateStr?: string, businessDays?: number): string {
-    if (!dateStr || !businessDays || businessDays <= 0) return '';
+  private addCalendarDaysIso(dateStr?: string, calendarDays?: number): string {
+    if (!dateStr || !calendarDays || calendarDays <= 0) return '';
     const baseDate = this.parseLocalDate(dateStr);
     if (!baseDate) return '';
 
     const result = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
-    let added = 0;
-    while (added < businessDays) {
-      result.setDate(result.getDate() + 1);
-      const dayOfWeek = result.getDay();
-      if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-        added += 1;
-      }
-    }
+    result.setDate(result.getDate() + calendarDays);
     const yyyy = result.getFullYear();
     const mm = String(result.getMonth() + 1).padStart(2, '0');
     const dd = String(result.getDate()).padStart(2, '0');
@@ -1234,8 +1227,8 @@ export class ObraService {
 
   /**
    * Calcula la fecha compromiso de término (fechaProgramada) para obras SSEEBRA / APORTACIONES:
-   * - 28 días: fechaPago + 20 días hábiles
-   * - 9 días (o default): fechaPago + 9 días hábiles
+   * - 28 días: fechaPago + 20 días naturales
+   * - 9 días (o default): fechaPago + 9 días naturales
    * - RPT / FSUE: se captura manualmente en fechaProgramada al asignar
    */
   private calculateFechaCompromiso(
@@ -1250,8 +1243,8 @@ export class ObraService {
     if (!fechaPago || String(fechaPago).trim() === '') {
       return '';
     }
-    const diasHabiles = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
-    return this.addBusinessDaysIso(fechaPago, diasHabiles);
+    const diasNaturales = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
+    return this.addCalendarDaysIso(fechaPago, diasNaturales);
   }
 
   private resolveFechaCompromisoOficio(obra: Partial<IObra>): string {

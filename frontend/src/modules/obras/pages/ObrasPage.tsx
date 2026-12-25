@@ -1132,8 +1132,8 @@ export default function ObrasPage() {
                   }}
                   fullWidth
                 >
-                  <MenuItem value="9">9 días (+9 hábiles)</MenuItem>
-                  <MenuItem value="28">28 días (+20 hábiles)</MenuItem>
+                  <MenuItem value="9">9 días (+9 naturales)</MenuItem>
+                  <MenuItem value="28">28 días (+20 naturales)</MenuItem>
                 </TextField>
               </>
             ) : (assignForm.tipoObra === 'RPT' || assignForm.tipoObra === 'FSUE') ? (
@@ -1166,8 +1166,8 @@ export default function ObrasPage() {
                 }
                 helperText={
                   Number(assignForm.diasObraAPORTACIONES) === 28
-                    ? 'Calculada automáticamente: Fecha de Pago + 20 días hábiles (editable)'
-                    : 'Calculada automáticamente: Fecha de Pago + 9 días hábiles (editable)'
+                    ? 'Calculada automáticamente: Fecha de Pago + 20 días naturales (editable)'
+                    : 'Calculada automáticamente: Fecha de Pago + 9 días naturales (editable)'
                 }
                 fullWidth
               />
@@ -2482,8 +2482,8 @@ export default function ObrasPage() {
                   }}
                   fullWidth
                 >
-                  <MenuItem value="9">9 días (+9 hábiles)</MenuItem>
-                  <MenuItem value="28">28 días (+20 hábiles)</MenuItem>
+                  <MenuItem value="9">9 días (+9 naturales)</MenuItem>
+                  <MenuItem value="28">28 días (+20 naturales)</MenuItem>
                 </TextField>
               </>
             ) : (editForm.tipoObra === 'RPT' || editForm.tipoObra === 'FSUE') ? (
@@ -2512,8 +2512,8 @@ export default function ObrasPage() {
                 onChange={(e) => setEditForm({ ...editForm, fechaProgramada: e.target.value })}
                 helperText={
                   Number(editForm.diasObraAPORTACIONES) === 28
-                    ? 'Calculada automáticamente: Fecha de Pago + 20 días hábiles (editable)'
-                    : 'Calculada automáticamente: Fecha de Pago + 9 días hábiles (editable)'
+                    ? 'Calculada automáticamente: Fecha de Pago + 20 días naturales (editable)'
+                    : 'Calculada automáticamente: Fecha de Pago + 9 días naturales (editable)'
                 }
                 fullWidth
               />

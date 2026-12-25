@@ -19,8 +19,8 @@ Permite la asignación formal de contratistas y personal técnico a las obras se
 3. El número de oficio asignado debe ser consecutivo, único y auditado. No se puede saltar o duplicar consecutivos sin autorización explícita.
 4. Las obras canceladas no pueden ser reasignadas.
 5. **Fecha Compromiso de Término (`fechaProgramada`) en Oficio de Asignación**:
-   - Para obras `SSEEBRA` / `APORTACIONES` de 28 días: `fechaPago + 20 días hábiles` (lunes a viernes), editable manualmente al asignar.
-   - Para obras `SSEEBRA` / `APORTACIONES` de 9 días: `fechaPago + 9 días hábiles` (lunes a viernes), editable manualmente al asignar.
+   - Para obras `SSEEBRA` / `APORTACIONES` de 28 días: `fechaPago + 20 días naturales`, editable manualmente al asignar.
+   - Para obras `SSEEBRA` / `APORTACIONES` de 9 días: `fechaPago + 9 días naturales`, editable manualmente al asignar.
    - Para obras `RPT` y `FSUE`: se captura directamente en el campo `Fecha Programada` al asignar.
    - Tanto el PDF adjunto al correo como la vista previa/impresión en Reportes muestran esta fecha compromiso.
 

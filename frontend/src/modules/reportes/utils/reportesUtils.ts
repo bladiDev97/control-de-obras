@@ -93,30 +93,23 @@ export const formatLocalDateIso = (date: Date): string => {
 };
 
 /**
- * Suma días hábiles (lunes a viernes, omitiendo sábados y domingos) a una fecha base
- * y devuelve la fecha resultante en formato YYYY-MM-DD (hora local).
+ * Suma días naturales (calendario) a una fecha base y devuelve la fecha resultante
+ * en formato YYYY-MM-DD (hora local).
  */
-export const addBusinessDaysIso = (dateStr?: string, businessDays?: number): string => {
-  if (!dateStr || !businessDays || businessDays <= 0) return '';
+export const addCalendarDaysIso = (dateStr?: string, calendarDays?: number): string => {
+  if (!dateStr || !calendarDays || calendarDays <= 0) return '';
   const baseDate = parseLocalDate(dateStr);
   if (!baseDate) return '';
 
   const result = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
-  let added = 0;
-  while (added < businessDays) {
-    result.setDate(result.getDate() + 1);
-    const dayOfWeek = result.getDay();
-    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-      added += 1;
-    }
-  }
+  result.setDate(result.getDate() + calendarDays);
   return formatLocalDateIso(result);
 };
 
 /**
  * Calcula la Fecha Programada (Compromiso de Término) al asignar obra:
- * - SSEEBRA / APORTACIONES de 28 días: fechaPago + 20 días hábiles
- * - SSEEBRA / APORTACIONES de 9 días (o default): fechaPago + 9 días hábiles
+ * - SSEEBRA / APORTACIONES de 28 días: fechaPago + 20 días naturales
+ * - SSEEBRA / APORTACIONES de 9 días (o default): fechaPago + 9 días naturales
  * - RPT / FSUE: se captura directamente en el campo fechaProgramada (retorna '')
  */
 export const calculateFechaCompromisoTermino = (
@@ -131,14 +124,14 @@ export const calculateFechaCompromisoTermino = (
   if (!fechaPago || String(fechaPago).trim() === '') {
     return '';
   }
-  const diasHabiles = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
-  return addBusinessDaysIso(fechaPago, diasHabiles);
+  const diasNaturales = Number(diasObraAPORTACIONES) === 28 ? 20 : 9;
+  return addCalendarDaysIso(fechaPago, diasNaturales);
 };
 
 /**
  * Resuelve la fecha compromiso de término a mostrar en el Oficio de Asignación:
  * 1. fechaProgramada guardada en la obra (capturada manualmente o calculada al asignar)
- * 2. Cálculo al vuelo con la regla SSEEBRA (fechaPago + 20 ó + 9 días hábiles) si aún no tenía fechaProgramada
+ * 2. Cálculo al vuelo con la regla SSEEBRA (fechaPago + 20 ó + 9 días naturales) si aún no tenía fechaProgramada
  * 3. Respaldo a fechaFinConstruccion si existe
  */
 export const resolveFechaCompromisoOficio = (obra?: {

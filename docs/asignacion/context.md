@@ -13,8 +13,8 @@ Implementado como parte del módulo de obras (`src/modules/obras/`) y en el back
 - [x] Estampado de firma digital del supervisor en el PDF del oficio.
 - [x] Botón de reasignación en la vista de obras con validación de permisos.
 - [x] Algoritmo de Fecha Compromiso de Término (`fechaProgramada`) al asignar obra (editable manualmente) y reflejado tanto en el PDF enviado por correo (`ObraService.sendAssignmentNotificationEmail`) como en la vista previa/impresión de Reportes (`OficioPreviewDialog.tsx` y `ReportesPage.tsx`):
-  - `SSEEBRA` / `APORTACIONES` de 28 días: `fechaPago + 20 días hábiles` (lunes a viernes).
-  - `SSEEBRA` / `APORTACIONES` de 9 días (o default): `fechaPago + 9 días hábiles` (lunes a viernes).
+  - `SSEEBRA` / `APORTACIONES` de 28 días: `fechaPago + 20 días naturales`.
+  - `SSEEBRA` / `APORTACIONES` de 9 días (o default): `fechaPago + 9 días naturales`.
   - `RPT` y `FSUE`: captura directa en el campo `Fecha Programada` al momento de asignar.
 
 ## Qué falta implementar
