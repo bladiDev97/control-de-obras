@@ -937,7 +937,7 @@ export default function SupervisionPage() {
 
                         <Button
                           size="small"
-                          variant="contained"
+                          variant="outlined"
                           disabled={isSaving}
                           onClick={(e) => handleOpenSuperviseModal(e, item, day.dayKey)}
                           startIcon={
@@ -948,15 +948,18 @@ export default function SupervisionPage() {
                             )
                           }
                           sx={{
-                            bgcolor: '#008E60',
-                            '&:hover': { bgcolor: '#00724d' },
+                            borderColor: '#008E60',
+                            color: '#008E60',
+                            bgcolor: '#ffffff',
+                            '&:hover': { bgcolor: '#008E60', color: '#ffffff', borderColor: '#008E60' },
                             textTransform: 'none',
                             fontWeight: 700,
                             borderRadius: 2,
                             height: 32,
+                            whiteSpace: 'nowrap',
                           }}
                         >
-                          Supervisada
+                          Marcar supervisada
                         </Button>
                       </Stack>
                     </Box>
@@ -1530,7 +1533,7 @@ export default function SupervisionPage() {
                           )}
                           <Button
                             size="small"
-                            variant="contained"
+                            variant="outlined"
                             disabled={isSaving}
                             onClick={(e) => handleOpenSuperviseModal(e, item, formatYmd(new Date()))}
                             startIcon={
@@ -1541,8 +1544,10 @@ export default function SupervisionPage() {
                               )
                             }
                             sx={{
-                              bgcolor: '#008E60',
-                              '&:hover': { bgcolor: '#00724d' },
+                              borderColor: '#008E60',
+                              color: '#008E60',
+                              bgcolor: '#ffffff',
+                              '&:hover': { bgcolor: '#008E60', color: '#ffffff', borderColor: '#008E60' },
                               textTransform: 'none',
                               fontWeight: 700,
                               fontSize: '0.7rem',
@@ -1550,9 +1555,10 @@ export default function SupervisionPage() {
                               py: 0.2,
                               px: 1,
                               minWidth: 0,
+                              whiteSpace: 'nowrap',
                             }}
                           >
-                            Supervisada
+                            Marcar supervisada
                           </Button>
                         </Stack>
                       </Stack>
