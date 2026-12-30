@@ -151,12 +151,6 @@ export default function CapitalizacionPage() {
 
   return (
     <div>
-      <h1 className="page-title">
-        {activeTab === 'pendientes'
-          ? 'Obras Pendientes de Capitalizar'
-          : 'Reporte de Oficios de Conciliación'}
-      </h1>
-
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
         <Tabs
           value={activeTab}
