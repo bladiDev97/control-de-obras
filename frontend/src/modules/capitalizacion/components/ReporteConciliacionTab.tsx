@@ -1,14 +1,11 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   Box,
-  Card,
-  CardContent,
   Chip,
   MenuItem,
   Stack,
   TextField,
   Typography,
-  Alert,
 } from '@mui/material';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import { obrasService } from '../../obras/services/obras.service';
@@ -165,11 +162,7 @@ export const ReporteConciliacionTab: React.FC = () => {
     });
   }, [obrasConConciliacion, selectedYear, selectedMonth]);
 
-  const stats = useMemo(() => {
-    const capitalizadas = filteredRows.filter((r) => r.estatus === 'CAPITALIZADA').length;
-    const pendientes = filteredRows.length - capitalizadas;
-    return { total: filteredRows.length, capitalizadas, pendientes };
-  }, [filteredRows]);
+  const totalCount = filteredRows.length;
 
   const monthLabel = MESES.find((m) => m.value === selectedMonth)?.label || 'Todos';
   const monthSlug =
@@ -212,104 +205,95 @@ export const ReporteConciliacionTab: React.FC = () => {
     },
   ];
 
+  const periodoToolbar = (
+    <Stack
+      direction={{ xs: 'column', sm: 'row' }}
+      spacing={1.25}
+      alignItems={{ xs: 'stretch', sm: 'center' }}
+      justifyContent="space-between"
+      sx={{ width: '100%', flexWrap: 'wrap' }}
+    >
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Stack direction="row" spacing={0.75} alignItems="center">
+          <CalendarMonthIcon sx={{ color: '#008E60', fontSize: 19 }} />
+          <Typography variant="body2" sx={{ fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
+            Periodo de Conciliación:
+          </Typography>
+        </Stack>
+
+        <TextField
+          select
+          label="Año"
+          size="small"
+          value={selectedYear}
+          onChange={(e) => setSelectedYear(Number(e.target.value))}
+          sx={{
+            minWidth: 105,
+            bgcolor: '#ffffff',
+            '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.82rem', borderRadius: '8px' },
+          }}
+        >
+          {availableYears.map((yr) => (
+            <MenuItem key={yr} value={yr}>
+              {yr}
+            </MenuItem>
+          ))}
+        </TextField>
+
+        <TextField
+          select
+          label="Mes"
+          size="small"
+          value={selectedMonth}
+          onChange={(e) => setSelectedMonth(Number(e.target.value))}
+          sx={{
+            minWidth: 155,
+            bgcolor: '#ffffff',
+            '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.82rem', borderRadius: '8px' },
+          }}
+        >
+          {MESES.map((m) => (
+            <MenuItem key={m.value} value={m.value}>
+              {m.label}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Stack>
+
+      <Chip
+        label={`Total: ${totalCount}`}
+        color="primary"
+        size="small"
+        sx={{ fontWeight: 700, alignSelf: { xs: 'flex-start', sm: 'center' } }}
+      />
+    </Stack>
+  );
+
   return (
     <Box>
-      <Card
-        sx={{
-          mb: 3,
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 2px 4px rgba(0,0,0,0.03)',
-        }}
-      >
-        <CardContent sx={{ p: 2.5 }}>
-          <Stack
-            direction={{ xs: 'column', md: 'row' }}
-            spacing={2}
-            alignItems={{ xs: 'stretch', md: 'center' }}
-            justifyContent="space-between"
-          >
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'stretch', sm: 'center' }}>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <CalendarMonthIcon sx={{ color: '#008E60' }} />
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#0f172a' }}>
-                  Periodo de Conciliación:
-                </Typography>
-              </Stack>
-
-              <TextField
-                select
-                label="Año"
-                size="small"
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                sx={{ minWidth: 120, bgcolor: '#ffffff' }}
-              >
-                {availableYears.map((yr) => (
-                  <MenuItem key={yr} value={yr}>
-                    {yr}
-                  </MenuItem>
-                ))}
-              </TextField>
-
-              <TextField
-                select
-                label="Mes"
-                size="small"
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                sx={{ minWidth: 170, bgcolor: '#ffffff' }}
-              >
-                {MESES.map((m) => (
-                  <MenuItem key={m.value} value={m.value}>
-                    {m.label}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
-
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-              <Chip
-                label={`Total: ${stats.total}`}
-                color="primary"
-                size="small"
-                sx={{ fontWeight: 700 }}
-              />
-              <Chip
-                label={`Terminadas: ${stats.pendientes}`}
-                size="small"
-                sx={{ fontWeight: 700, bgcolor: '#ffedd5', color: '#9a3412' }}
-              />
-              <Chip
-                label={`Capitalizadas: ${stats.capitalizadas}`}
-                size="small"
-                sx={{ fontWeight: 700, bgcolor: '#dcfce7', color: '#166534' }}
-              />
-            </Stack>
-          </Stack>
-        </CardContent>
-      </Card>
-
       {loading ? (
         <Typography>Cargando reporte de conciliaciones...</Typography>
-      ) : filteredRows.length === 0 ? (
-        <Alert severity="info" sx={{ borderRadius: '10px' }}>
-          No hay obras cuya Fecha de Conciliación (+20 días desde Fecha de Término) corresponda a{' '}
-          <b>
-            {monthLabel} {selectedYear}
-          </b>
-          .
-        </Alert>
       ) : (
         <ReusableTable
           columns={columns}
           rows={filteredRows}
           defaultOrderBy="fechaConciliacion"
           defaultOrderDir="asc"
-          showTipoObraFilter={true}
+          showStatusFilter={false}
+          showTipoObraFilter={false}
           showAnioFilter={false}
           showAdvancedFilters={false}
           showColorFilter={false}
+          toolbarExtra={periodoToolbar}
+          emptyMessage={
+            <>
+              No hay obras cuya Fecha de Conciliación corresponda a{' '}
+              <b>
+                {monthLabel} {selectedYear}
+              </b>
+              .
+            </>
+          }
           exportFileName={`reporte_conciliacion_${selectedYear}_${monthSlug}`}
         />
       )}

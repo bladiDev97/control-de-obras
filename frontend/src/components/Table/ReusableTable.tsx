@@ -56,6 +56,8 @@ export interface ReusableTableProps<T> {
   autoScrollToBottom?: boolean;
   showExportExcel?: boolean;
   exportFileName?: string;
+  toolbarExtra?: React.ReactNode;
+  emptyMessage?: React.ReactNode;
 }
 
 export default function ReusableTable<T extends Record<string, any>>({
@@ -73,6 +75,8 @@ export default function ReusableTable<T extends Record<string, any>>({
   autoScrollToBottom = false,
   showExportExcel = true,
   exportFileName = 'reporte_obras',
+  toolbarExtra,
+  emptyMessage,
 }: ReusableTableProps<T>) {
   const [search, setSearch] = useState('');
   const [orderBy, setOrderBy] = useState<keyof T | null>(defaultOrderBy || null);
@@ -478,15 +482,17 @@ export default function ReusableTable<T extends Record<string, any>>({
         (hasTipoObraColumn && tipoObraOptions.length > 0) ||
         (hasAnioColumn && anioOptions.length > 0) ||
         hasColorFilter ||
-        hasDiasColumn) && (
+        hasDiasColumn ||
+        Boolean(toolbarExtra)) && (
         <Box
           sx={{
             display: 'flex',
-            justify: 'space-between',
+            justifyContent: toolbarExtra ? 'space-between' : undefined,
             gap: { xs: 1.5, sm: 2 },
             mb: 2.5,
             flexDirection: { xs: 'column', md: 'row' },
             alignItems: { xs: 'stretch', md: 'center' },
+            flexWrap: toolbarExtra ? 'wrap' : undefined,
           }}
         >
           {(searchable || showExportExcel) && (
@@ -541,8 +547,10 @@ export default function ReusableTable<T extends Record<string, any>>({
               gap: { xs: 1, sm: 1.5 },
               flexWrap: 'wrap',
               width: { xs: '100%', md: 'auto' },
+              ...(toolbarExtra ? { flex: { md: 1 }, justifyContent: { md: 'space-between' } } : {}),
             }}
           >
+            {toolbarExtra}
             {hasStatusColumn && !allowAdvancedFilters && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flex: { xs: '1 1 calc(50% - 8px)', sm: '0 0 auto' } }}>
                 <Typography variant="body2" sx={{ color: 'var(--color-text-light)', fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>
@@ -1395,7 +1403,7 @@ export default function ReusableTable<T extends Record<string, any>>({
             {sorted.length === 0 && (
               <TableRow>
                 <TableCell colSpan={visibleColumns.length} align="center" sx={{ py: 4, color: 'var(--color-text-light)' }}>
-                  No se encontraron registros.
+                  {emptyMessage || 'No se encontraron registros.'}
                 </TableCell>
               </TableRow>
             )}
