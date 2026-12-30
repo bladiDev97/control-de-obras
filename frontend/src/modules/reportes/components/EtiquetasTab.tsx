@@ -11,39 +11,59 @@ interface EtiquetasTabProps {
   selectedCount: number;
 }
 
-export const EtiquetasTab: React.FC<EtiquetasTabProps> = ({ 
-  obras, 
-  etiquetasColumns, 
-  onPrint, 
-  selectedCount 
+export const EtiquetasTab: React.FC<EtiquetasTabProps> = ({
+  obras,
+  etiquetasColumns,
+  onPrint,
+  selectedCount,
 }) => {
-  return (
-    <Box>
-      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h6" sx={{ color: '#1a1a1a', fontWeight: 'bold' }}>
-          Impresión de Etiquetas de Expediente
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Selecciona las obras y presiona "Generar Etiquetas".
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<PrintIcon />}
-          onClick={onPrint}
-          disabled={selectedCount === 0}
-          sx={{
-            backgroundColor: '#1b5e20',
-            '&:hover': { backgroundColor: '#124116' },
-            boxShadow: '0 4px 6px rgba(27, 94, 32, 0.2)',
-          }}
-        >
-          Generar Etiquetas ({selectedCount})
-        </Button>
-      </Box>
-
-      <Box sx={{ backgroundColor: 'white', borderRadius: 2, boxShadow: '0 2px 10px rgba(0,0,0,0.05)', overflow: 'hidden' }}>
-        <ReusableTable columns={etiquetasColumns} rows={obras} />
-      </Box>
+  const etiquetasToolbar = (
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: 1.5,
+        width: '100%',
+      }}
+    >
+      <Typography variant="body2" sx={{ color: '#64748b', fontSize: '0.82rem' }}>
+        Selecciona las obras y presiona <strong>"Generar Etiquetas"</strong>.
+      </Typography>
+      <Button
+        variant="contained"
+        size="small"
+        startIcon={<PrintIcon />}
+        onClick={onPrint}
+        disabled={selectedCount === 0}
+        sx={{
+          borderRadius: '10px',
+          textTransform: 'none',
+          fontWeight: 700,
+          px: 2.2,
+          height: 38,
+          whiteSpace: 'nowrap',
+          backgroundColor: '#008E60',
+          '&:hover': { backgroundColor: '#007650' },
+          boxShadow: '0 2px 6px rgba(0, 142, 96, 0.22)',
+        }}
+      >
+        Generar Etiquetas ({selectedCount})
+      </Button>
     </Box>
+  );
+
+  return (
+    <ReusableTable
+      columns={etiquetasColumns}
+      rows={obras}
+      showStatusFilter={false}
+      showTipoObraFilter={false}
+      showAnioFilter={false}
+      showColorFilter={false}
+      showAdvancedFilters={false}
+      toolbarExtra={etiquetasToolbar}
+    />
   );
 };
