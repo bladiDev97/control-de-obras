@@ -251,12 +251,12 @@ export default function SupervisionPage() {
   } = useSupervisionSchedule();
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>('week');
-  const [agendaDayFilter, setAgendaDayFilter] = useState<DayOfWeekIndex | 'ALL'>('ALL');
+  const [agendaDayFilter, setAgendaDayFilter] = useState<string>('ALL');
   const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
 
-  // Drag & Drop state
+  // Drag & Drop state (por dayKey YYYY-MM-DD)
   const [draggingObraId, setDraggingObraId] = useState<string | null>(null);
-  const [dragOverDay, setDragOverDay] = useState<DayOfWeekIndex | null>(null);
+  const [dragOverDay, setDragOverDay] = useState<string | null>(null);
 
   // Drawer de detalle de obra
   const [detailTarget, setDetailTarget] = useState<{
@@ -371,7 +371,13 @@ export default function SupervisionPage() {
     for (const day of schedule.days) {
       const found = day.items.find((i) => i.obra.id === detailTarget.item.obra.id);
       if (found) {
-        return { item: found, dayIndex: day.dayIndex, dayKey: day.dayKey, dayColor: day.color };
+        return {
+          item: found,
+          dayIndex: day.dayIndex,
+          dayKey: day.dayKey,
+          dayLabel: `${day.dayName} ${day.dateDisplay}`,
+          dayColor: day.color,
+        };
       }
     }
     const overflowFound = schedule.overflow.find((i) => i.obra.id === detailTarget.item.obra.id);
@@ -380,26 +386,21 @@ export default function SupervisionPage() {
         item: overflowFound,
         dayIndex: null as DayOfWeekIndex | null,
         dayKey: formatYmd(new Date()),
+        dayLabel: null as string | null,
         dayColor: '#d97706',
       };
     }
     return null;
   }, [detailTarget, schedule]);
 
-  // Mostrar fin de semana si está activado en los días activos o si tiene alguna obra asignada manualmente
-  const hasWeekendItems = useMemo(
-    () => schedule.days.some((d) => d.isWeekend && d.items.length > 0),
-    [schedule.days],
-  );
+  // Mostrar fin de semana si está activado en los días activos
   const showWeekend = useMemo(
-    () => config.activeDays.includes(5) || config.activeDays.includes(6) || hasWeekendItems,
-    [config.activeDays, hasWeekendItems],
+    () => config.activeDays.includes(5) || config.activeDays.includes(6),
+    [config.activeDays],
   );
 
-  const displayedDays = useMemo(
-    () => (showWeekend ? schedule.days : schedule.days.filter((d) => !d.isWeekend)),
-    [schedule.days, showWeekend],
-  );
+  // schedule.days ya contiene la ventana móvil exacta (5 días hábiles o 7 días con fin de semana desde HOY)
+  const displayedDays = schedule.days;
 
   const handleToggleWeekend = () => {
     setIncludeWeekend(!showWeekend);
@@ -539,8 +540,8 @@ export default function SupervisionPage() {
     if (day.isPast) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    if (dragOverDay !== day.dayIndex) {
-      setDragOverDay(day.dayIndex);
+    if (dragOverDay !== day.dayKey) {
+      setDragOverDay(day.dayKey);
     }
   };
 
@@ -551,10 +552,10 @@ export default function SupervisionPage() {
     setDragOverDay(null);
     setDraggingObraId(null);
     if (!obraId) return;
-    moveObraToDay(obraId, day.dayIndex);
+    moveObraToDay(obraId, day.dayKey);
     setSnackbar({
       open: true,
-      message: `Obra movida a ${day.dayName}. Ruta recalculada.`,
+      message: `Obra movida a ${day.dayName} ${day.dateDisplay}. Ruta recalculada.`,
       severity: 'info',
     });
   };
@@ -784,7 +785,7 @@ export default function SupervisionPage() {
   };
 
   const renderWeekColumn = (day: DaySchedule) => {
-    const isDropTarget = !day.isPast && dragOverDay === day.dayIndex;
+    const isDropTarget = !day.isPast && dragOverDay === day.dayKey;
     const isCollapsedWeekend = day.isWeekend && !day.isActiveForAuto && day.items.length === 0;
     const dateNumber = day.dateDisplay.split(' ')[0];
     const dateMonth = day.dateDisplay.split(' ')[1] || '';
@@ -794,7 +795,7 @@ export default function SupervisionPage() {
         key={day.dayKey}
         onDragOver={(e) => handleDragOverDay(e, day)}
         onDragLeave={() => {
-          if (dragOverDay === day.dayIndex) setDragOverDay(null);
+          if (dragOverDay === day.dayKey) setDragOverDay(null);
         }}
         onDrop={(e) => handleDropOnDay(e, day)}
         sx={{
@@ -998,24 +999,32 @@ export default function SupervisionPage() {
   };
 
   const renderAgendaView = () => {
+    const effectiveFilter =
+      agendaDayFilter === 'ALL' || displayedDays.some((d) => d.dayKey === agendaDayFilter)
+        ? agendaDayFilter
+        : 'ALL';
     const filteredDays =
-      agendaDayFilter === 'ALL'
+      effectiveFilter === 'ALL'
         ? displayedDays
-        : displayedDays.filter((d) => d.dayIndex === agendaDayFilter);
+        : displayedDays.filter((d) => d.dayKey === effectiveFilter);
+    const rangeChipLabel =
+      displayedDays.length > 0
+        ? `${displayedDays[0].shortName} ${displayedDays[0].dateDisplay.split(' ')[0]} – ${displayedDays[displayedDays.length - 1].shortName} ${displayedDays[displayedDays.length - 1].dateDisplay.split(' ')[0]}`
+        : 'Todos';
 
     return (
       <Stack spacing={2}>
         {/* Selector rápido de día en Agenda */}
         <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
           <Chip
-            label={showWeekend ? 'Lun – Dom' : 'Lun – Vie'}
+            label={rangeChipLabel}
             size="small"
             clickable
             onClick={() => setAgendaDayFilter('ALL')}
             sx={{
               fontWeight: 700,
-              bgcolor: agendaDayFilter === 'ALL' ? '#0f172a' : '#ffffff',
-              color: agendaDayFilter === 'ALL' ? '#ffffff' : '#334155',
+              bgcolor: effectiveFilter === 'ALL' ? '#0f172a' : '#ffffff',
+              color: effectiveFilter === 'ALL' ? '#ffffff' : '#334155',
               border: '1px solid #cbd5e1',
             }}
           />
@@ -1025,13 +1034,13 @@ export default function SupervisionPage() {
               label={`${d.shortName} ${d.dateDisplay.split(' ')[0]} (${d.items.length})`}
               size="small"
               clickable
-              onClick={() => setAgendaDayFilter(d.dayIndex)}
+              onClick={() => setAgendaDayFilter(d.dayKey)}
               sx={{
                 fontWeight: 700,
                 border: `1.5px solid ${d.color}`,
-                bgcolor: agendaDayFilter === d.dayIndex ? d.color : '#ffffff',
-                color: agendaDayFilter === d.dayIndex ? '#ffffff' : d.color,
-                opacity: d.items.length === 0 && agendaDayFilter !== d.dayIndex ? 0.55 : 1,
+                bgcolor: effectiveFilter === d.dayKey ? d.color : '#ffffff',
+                color: effectiveFilter === d.dayKey ? '#ffffff' : d.color,
+                opacity: d.items.length === 0 && effectiveFilter !== d.dayKey ? 0.55 : 1,
               }}
             />
           ))}
@@ -1191,21 +1200,18 @@ export default function SupervisionPage() {
                       <Stack direction="row" spacing={1} alignItems="center" onClick={(e) => e.stopPropagation()}>
                         <Select
                           size="small"
-                          value={day.dayIndex}
-                          onChange={(e) =>
-                            moveObraToDay(item.obra.id, Number(e.target.value) as DayOfWeekIndex)
-                          }
-                          sx={{ fontSize: '0.78rem', height: 32, minWidth: 112, borderRadius: 2 }}
+                          value={day.dayKey}
+                          onChange={(e) => moveObraToDay(item.obra.id, String(e.target.value))}
+                          sx={{ fontSize: '0.78rem', height: 32, minWidth: 132, borderRadius: 2 }}
                         >
                           {schedule.days.map((d) => (
                             <MenuItem
-                              key={d.dayIndex}
-                              value={d.dayIndex}
+                              key={d.dayKey}
+                              value={d.dayKey}
                               disabled={d.isPast}
                               sx={{ fontSize: '0.82rem' }}
                             >
-                              {d.dayName}
-                              {d.isPast ? ' (Pasado)' : ''}
+                              {d.dayName} {d.dateDisplay}
                             </MenuItem>
                           ))}
                         </Select>
@@ -1303,7 +1309,7 @@ export default function SupervisionPage() {
 
           {/* Controles de navegación, vista y ajustes */}
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            {/* Selector de semana */}
+            {/* Selector de bloque de días */}
             <Box
               sx={{
                 display: 'flex',
@@ -1315,10 +1321,12 @@ export default function SupervisionPage() {
                 height: 34,
               }}
             >
-              <Tooltip title="Semana anterior">
-                <IconButton size="small" onClick={goToPrevWeek}>
-                  <ChevronLeftIcon fontSize="small" />
-                </IconButton>
+              <Tooltip title={weekOffset === 0 ? 'Ya estás en el día de hoy' : 'Bloque anterior'}>
+                <span>
+                  <IconButton size="small" disabled={weekOffset === 0} onClick={goToPrevWeek}>
+                    <ChevronLeftIcon fontSize="small" />
+                  </IconButton>
+                </span>
               </Tooltip>
               <Typography
                 variant="caption"
@@ -1326,7 +1334,7 @@ export default function SupervisionPage() {
               >
                 {schedule.weekLabel}
               </Typography>
-              <Tooltip title="Siguiente semana">
+              <Tooltip title="Siguientes días">
                 <IconButton size="small" onClick={goToNextWeek}>
                   <ChevronRightIcon fontSize="small" />
                 </IconButton>
@@ -2079,10 +2087,10 @@ export default function SupervisionPage() {
                       color: getUrgencyStyle(activeDetail.item.diasParaVencer).color,
                     }}
                   />
-                  {activeDetail.dayIndex !== null && (
+                  {activeDetail.dayLabel && (
                     <Chip
                       size="small"
-                      label={DAY_META[activeDetail.dayIndex]?.dayName}
+                      label={activeDetail.dayLabel}
                       sx={{
                         height: 22,
                         fontSize: '0.72rem',
@@ -2205,27 +2213,28 @@ export default function SupervisionPage() {
                   </Button>
                 )}
 
-                {/* Reprogramar a otro día: 7 botones alineados en 1 sola fila */}
+                {/* Reprogramar a otro día de la ventana actual */}
                 <Box>
                   <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 800, display: 'block', mb: 1, fontSize: '0.7rem' }}>
-                    MOVER A OTRO DÍA DE ESTA SEMANA
+                    MOVER A OTRO DÍA
                   </Typography>
                   <Box
                     sx={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                      gridTemplateColumns: `repeat(${schedule.days.length}, minmax(0, 1fr))`,
                       gap: 0.75,
                     }}
                   >
                     {schedule.days.map((d) => {
-                      const selected = activeDetail.dayIndex === d.dayIndex;
+                      const selected = activeDetail.dayIndex !== null && activeDetail.dayKey === d.dayKey;
+                      const dayNum = d.dateDisplay.split(' ')[0];
                       return (
                         <Button
-                          key={d.dayIndex}
+                          key={d.dayKey}
                           size="small"
                           disabled={d.isPast}
                           variant={selected ? 'contained' : 'outlined'}
-                          onClick={() => moveObraToDay(activeDetail.item.obra.id, d.dayIndex)}
+                          onClick={() => moveObraToDay(activeDetail.item.obra.id, d.dayKey)}
                           sx={{
                             minWidth: 0,
                             px: 0.5,
@@ -2233,7 +2242,8 @@ export default function SupervisionPage() {
                             borderRadius: 2,
                             textTransform: 'none',
                             fontWeight: 800,
-                            fontSize: '0.75rem',
+                            fontSize: '0.73rem',
+                            whiteSpace: 'nowrap',
                             ...(selected
                               ? {
                                 bgcolor: d.color,
@@ -2247,7 +2257,7 @@ export default function SupervisionPage() {
                               }),
                           }}
                         >
-                          {d.shortName}
+                          {d.shortName} {dayNum}
                         </Button>
                       );
                     })}

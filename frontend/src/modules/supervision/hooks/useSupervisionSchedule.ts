@@ -8,7 +8,6 @@ import {
   buildWeeklySupervisionSchedule,
   DEFAULT_SUPERVISION_CONFIG,
   formatYmd,
-  getMondayOfWeek,
 } from '../services/supervisionAlgorithm';
 import {
   DayOfWeekIndex,
@@ -17,7 +16,7 @@ import {
 } from '../types/supervision.types';
 
 const CONFIG_STORAGE_PREFIX = 'supervision_config_v2_';
-const OVERRIDES_STORAGE_PREFIX = 'supervision_overrides_v1_';
+const OVERRIDES_STORAGE_PREFIX = 'supervision_overrides_v2_';
 
 function loadStoredConfig(zonaKey: string): SupervisionConfig {
   try {
@@ -48,16 +47,16 @@ function loadStoredConfig(zonaKey: string): SupervisionConfig {
 
 function loadStoredOverrides(
   zonaKey: string,
-  weekStart: string,
-): Record<string, DayOfWeekIndex> {
+  todayKey: string,
+): Record<string, string> {
   try {
-    const raw = localStorage.getItem(`${OVERRIDES_STORAGE_PREFIX}${zonaKey}_${weekStart}`);
+    const raw = localStorage.getItem(`${OVERRIDES_STORAGE_PREFIX}${zonaKey}`);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const clean: Record<string, DayOfWeekIndex> = {};
+    const clean: Record<string, string> = {};
     for (const [id, val] of Object.entries(parsed)) {
-      if (typeof val === 'number' && val >= 0 && val <= 6) {
-        clean[id] = val as DayOfWeekIndex;
+      if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val) && val >= todayKey) {
+        clean[id] = val;
       }
     }
     return clean;
@@ -79,23 +78,17 @@ export function useSupervisionSchedule() {
 
   const [config, setConfig] = useState<SupervisionConfig>(() => loadStoredConfig(zonaKey));
 
-  const currentWeekStart = useMemo(
-    () => formatYmd(getMondayOfWeek(new Date(), weekOffset)),
-    [weekOffset],
+  const todayKey = formatYmd(new Date());
+
+  const [manualOverrides, setManualOverrides] = useState<Record<string, string>>(() =>
+    loadStoredOverrides(zonaKey, todayKey),
   );
 
-  const [manualOverrides, setManualOverrides] = useState<Record<string, DayOfWeekIndex>>(() =>
-    loadStoredOverrides(zonaKey, currentWeekStart),
-  );
-
-  // Recargar configuración y overrides al cambiar de zona o semana (cada lunes se refresca automáticamente)
+  // Recargar configuración y overrides vigentes (>= hoy) al cambiar de zona
   useEffect(() => {
     setConfig(loadStoredConfig(zonaKey));
+    setManualOverrides(loadStoredOverrides(zonaKey, formatYmd(new Date())));
   }, [zonaKey]);
-
-  useEffect(() => {
-    setManualOverrides(loadStoredOverrides(zonaKey, currentWeekStart));
-  }, [zonaKey, currentWeekStart]);
 
   // Persistir configuración por zona
   useEffect(() => {
@@ -106,10 +99,10 @@ export function useSupervisionSchedule() {
     }
   }, [zonaKey, config]);
 
-  // Persistir ajustes manuales solo para la semana activa
+  // Persistir ajustes manuales vigentes por fecha (YYYY-MM-DD)
   useEffect(() => {
     try {
-      const storageKey = `${OVERRIDES_STORAGE_PREFIX}${zonaKey}_${currentWeekStart}`;
+      const storageKey = `${OVERRIDES_STORAGE_PREFIX}${zonaKey}`;
       if (Object.keys(manualOverrides).length === 0) {
         localStorage.removeItem(storageKey);
       } else {
@@ -118,7 +111,7 @@ export function useSupervisionSchedule() {
     } catch {
       // Ignorar si storage está lleno
     }
-  }, [zonaKey, currentWeekStart, manualOverrides]);
+  }, [zonaKey, manualOverrides]);
 
   const fetchObras = useCallback(async () => {
     setLoading(true);
@@ -174,10 +167,12 @@ export function useSupervisionSchedule() {
 
     if (!include) {
       setManualOverrides((prev) => {
-        const next: Record<string, DayOfWeekIndex> = {};
-        for (const [id, dayIdx] of Object.entries(prev)) {
-          if (dayIdx !== 5 && dayIdx !== 6) {
-            next[id] = dayIdx;
+        const next: Record<string, string> = {};
+        for (const [id, dayKey] of Object.entries(prev)) {
+          const [y, m, d] = dayKey.split('-').map(Number);
+          const jsDay = new Date(y, m - 1, d).getDay();
+          if (jsDay !== 0 && jsDay !== 6) {
+            next[id] = dayKey;
           }
         }
         return next;
@@ -193,10 +188,10 @@ export function useSupervisionSchedule() {
     setConfig((prev) => ({ ...prev, maxPerDay }));
   }, []);
 
-  const moveObraToDay = useCallback((obraId: string, dayIndex: DayOfWeekIndex) => {
+  const moveObraToDay = useCallback((obraId: string, dayKey: string) => {
     setManualOverrides((prev) => ({
       ...prev,
-      [obraId]: dayIndex,
+      [obraId]: dayKey,
     }));
   }, []);
 
@@ -297,7 +292,7 @@ export function useSupervisionSchedule() {
     [],
   );
 
-  const goToPrevWeek = useCallback(() => setWeekOffset((w) => w - 1), []);
+  const goToPrevWeek = useCallback(() => setWeekOffset((w) => Math.max(0, w - 1)), []);
   const goToCurrentWeek = useCallback(() => setWeekOffset(0), []);
   const goToNextWeek = useCallback(() => setWeekOffset((w) => w + 1), []);
 

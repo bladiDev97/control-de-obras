@@ -8,11 +8,12 @@ Entran **exclusivamente** las obras que cumplen las tres condiciones:
 
 No se incluyen obras en proceso sin fecha de término en campo ni obras pendientes de asignar.
 
-## 2. Calendario de 7 Días, Jornada Regular y Recorrido Automático de Días Pasados
-- El calendario muestra siempre los **7 días de la semana (Lunes a Domingo)**.
-- Por defecto, el algoritmo de asignación automática utiliza **Lunes a Viernes** (`activeDays: [0, 1, 2, 3, 4]`).
-- Sábado y Domingo permanecen visibles y pueden usarse moviendo obras manualmente o activando `Sáb`/`Dom` en el panel de configuración.
-- **Recorrido automático de días pasados (`dayKey < todayKey`)**: Los días que ya pasaron quedan deshabilitados (sin obras ni drop manual) y toda obra sin supervisar —incluyendo las movidas manualmente a un día que ya pasó— se recorre automáticamente a partir de **HOY** en adelante para obligar su atención.
+## 2. Calendario Móvil a partir de HOY (Sin Días Pasados)
+- El calendario funciona como una **ventana móvil que siempre inicia en HOY** y avanza automáticamente cada día (nunca muestra columnas de días pasados):
+  - **Sin fin de semana (regular)**: muestra siempre los **5 próximos días hábiles consecutivos (Lunes a Viernes)** saltando Sábado y Domingo (ej. si hoy es Mar 29 Dic → `Mar 29, Mié 30, Jue 31, Vie 1, Lun 4`; si hoy es Mié 30 Dic → `Mié 30, Jue 31, Vie 1, Lun 4, Mar 5`).
+  - **Con fin de semana activo**: muestra los **7 próximos días naturales consecutivos** a partir de HOY.
+- Los movimientos manuales se guardan por fecha real (`YYYY-MM-DD`); si una fecha ya pasó (`< hoy`), el ajuste expira automáticamente y la obra se reubica de HOY en adelante.
+- Las flechas `< / >` avanzan o retroceden bloques de 5 días hábiles (o 7 días naturales), bloqueando retroceder antes de hoy.
 
 ## 3. Algoritmo de Prioridad (Límite 18 Días Naturales) y Agrupación por Cercanía
 1. **Priorización estricta con límite de 18 días naturales desde `fechaTerminoCampo`**:

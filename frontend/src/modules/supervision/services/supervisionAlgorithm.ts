@@ -86,6 +86,49 @@ export function formatYmd(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+function jsDayToDayOfWeekIndex(jsDay: number): DayOfWeekIndex {
+  return (jsDay === 0 ? 6 : jsDay - 1) as DayOfWeekIndex;
+}
+
+/**
+ * Genera la ventana móvil de fechas a partir de HOY:
+ * - Sin fin de semana: 5 días hábiles consecutivos (Lun–Vie), saltando Sáb y Dom.
+ *   Ej. Hoy Mar 29 Dic -> [Mar 29, Mié 30, Jue 31, Vie 1, Lun 4].
+ * - Con fin de semana: 7 días consecutivos a partir de HOY.
+ * - pageOffset >= 0 avanza bloques de 5 días hábiles (o 7 días naturales).
+ */
+export function getRollingWindowDates(
+  referenceDate: Date,
+  includeWeekend: boolean,
+  pageOffset = 0,
+): Date[] {
+  const safeOffset = Math.max(0, pageOffset);
+  const windowSize = includeWeekend ? 7 : 5;
+  const skipCount = safeOffset * windowSize;
+  const cursor = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+  );
+
+  const results: Date[] = [];
+  let matched = 0;
+
+  while (results.length < windowSize) {
+    const jsDay = cursor.getDay();
+    const isWeekend = jsDay === 0 || jsDay === 6;
+    if (includeWeekend || !isWeekend) {
+      if (matched >= skipCount) {
+        results.push(new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate()));
+      }
+      matched++;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return results;
+}
+
 export function getMondayOfWeek(referenceDate: Date, weekOffset = 0): Date {
   const base = new Date(
     referenceDate.getFullYear(),
@@ -352,21 +395,42 @@ function buildClusterLabel(items: SupervisionObraItem[]): string {
 }
 
 /**
- * Construye el calendario semanal de supervisión (Lunes a Domingo):
+ * Construye el calendario móvil de supervisión a partir de HOY:
  * - Incluye ÚNICAMENTE obras CON fechaTerminoCampo y SIN fechaSupervision (excluyendo CANCELADA y CAPITALIZADA).
- * - Agrupa obras cercanas por día (Haversine + respaldo por población/municipio/área) alrededor de la obra con más días en campo.
- * - Muestra los 7 días, auto-asigna regularmente Lunes a Viernes y respeta movimientos manuales de esa semana.
+ * - Se recorre automáticamente cada día: muestra siempre los próximos 5 días hábiles (Lun–Vie, saltando Sáb/Dom)
+ *   o 7 días naturales consecutivos si Fin de semana está activo, comenzando desde HOY.
+ * - Prioriza por límite de 18 días naturales desde fechaTerminoCampo (vencidas y próximas a vencer primero en HOY)
+ *   y agrupa obras cercanas por día (Haversine + respaldo población/municipio/área).
+ * - Respeta movimientos manuales por fecha (YYYY-MM-DD) mientras esa fecha siga vigente (>= hoy).
  */
 export function buildWeeklySupervisionSchedule(
   allObras: Obra[],
   config: SupervisionConfig,
   weekOffset = 0,
-  manualOverrides: Record<string, DayOfWeekIndex> = {},
+  manualOverrides: Record<string, string> = {},
   referenceDate: Date = new Date(),
 ): WeeklyScheduleResult {
-  const monday = getMondayOfWeek(referenceDate, weekOffset);
-  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  const activeDaySet = new Set<DayOfWeekIndex>(
+    config.activeDays.length > 0 ? config.activeDays : [0, 1, 2, 3, 4],
+  );
+  const includeWeekend = activeDaySet.has(5) || activeDaySet.has(6);
   const todayKey = formatYmd(referenceDate);
+  const windowDates = getRollingWindowDates(referenceDate, includeWeekend, weekOffset);
+
+  const windowSlots = windowDates.map((date) => {
+    const dayIndex = jsDayToDayOfWeekIndex(date.getDay());
+    const meta = DAY_META[dayIndex];
+    const dayKey = formatYmd(date);
+    return {
+      date,
+      dayKey,
+      dayIndex,
+      meta,
+      isPast: dayKey < todayKey,
+      isToday: dayKey === todayKey,
+      isActiveForAuto: activeDaySet.has(dayIndex) && dayKey >= todayKey,
+    };
+  });
 
   // 1. Filtrar obras elegibles: ÚNICAMENTE con fechaTerminoCampo y sin fechaSupervision (no CANCELADA ni CAPITALIZADA)
   const eligibleObras = (allObras || []).filter((obra) => {
@@ -410,50 +474,38 @@ export function buildWeeklySupervisionSchedule(
     })
     .sort(comparePriority);
 
-  // 3. Inicializar los 7 días (Lunes a Domingo) e identificar días pasados (dayKey < todayKey)
-  const buckets: Map<DayOfWeekIndex, SupervisionObraItem[]> = new Map();
-  const dayKeyByIndex: Map<DayOfWeekIndex, string> = new Map();
-  for (const meta of DAY_META) {
-    buckets.set(meta.dayIndex, []);
-    const dayDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + meta.dayIndex);
-    dayKeyByIndex.set(meta.dayIndex, formatYmd(dayDate));
+  // 3. Inicializar buckets por fecha (dayKey YYYY-MM-DD) de la ventana móvil
+  const buckets: Map<string, SupervisionObraItem[]> = new Map();
+  for (const slot of windowSlots) {
+    buckets.set(slot.dayKey, []);
   }
-  const isPastDay = (dayIndex: DayOfWeekIndex): boolean => {
-    const key = dayKeyByIndex.get(dayIndex);
-    return Boolean(key && key < todayKey);
-  };
 
-  // 4. Colocar primero las obras movidas manualmente SOLO si el día destino aún no ha pasado;
-  //    si el día ya pasó, la obra se recorre automáticamente a hoy en adelante.
+  // 4. Colocar primero las obras movidas manualmente si su fecha destino está vigente en la ventana actual
   const unassigned: SupervisionObraItem[] = [];
   for (const item of allCandidates) {
-    const overrideDay = manualOverrides[item.obra.id];
-    if (overrideDay !== undefined && buckets.has(overrideDay) && !isPastDay(overrideDay)) {
-      buckets.get(overrideDay)!.push({ ...item, isManualOverride: true });
+    const overrideKey = manualOverrides[item.obra.id];
+    if (overrideKey && overrideKey >= todayKey && buckets.has(overrideKey)) {
+      buckets.get(overrideKey)!.push({ ...item, isManualOverride: true });
     } else {
       unassigned.push(item);
     }
   }
 
-  const activeDaySet = new Set<DayOfWeekIndex>(
-    config.activeDays.length > 0 ? config.activeDays : [0, 1, 2, 3, 4],
-  );
-  // Excluir días pasados para que toda obra pendiente se recorra automáticamente de HOY en adelante
-  const orderedActiveDays = DAY_META.map((m) => m.dayIndex).filter(
-    (d) => activeDaySet.has(d) && !isPastDay(d),
-  );
+  const orderedActiveKeys = windowSlots
+    .filter((s) => s.isActiveForAuto)
+    .map((s) => s.dayKey);
   const maxPerDay = Math.max(1, config.maxPerDay);
   const radiusKm = Math.max(1, config.radiusKm);
 
   // 5. Clustering natural primero (Haversine GPS + respaldo población/municipio/área)
-  //    y luego reparto equilibrado entre TODOS los días activos (5 días Lun-Vie o 7 días con fin de semana).
-  const targetDayCount = orderedActiveDays.length;
-  const manualDays = orderedActiveDays.filter((d) => buckets.get(d)!.length > 0);
-  const freeActiveDays = orderedActiveDays.filter((d) => buckets.get(d)!.length === 0);
+  //    y luego reparto equilibrado entre TODOS los días activos de la ventana móvil.
+  const targetDayCount = orderedActiveKeys.length;
+  const manualDayKeys = orderedActiveKeys.filter((k) => buckets.get(k)!.length > 0);
+  const freeActiveKeys = orderedActiveKeys.filter((k) => buckets.get(k)!.length === 0);
 
   // 5a. Completar primero días que ya tienen obras movidas manualmente si hay vecinas dentro del radio
-  for (const dayIdx of manualDays) {
-    const bucket = buckets.get(dayIdx)!;
+  for (const dayKey of manualDayKeys) {
+    const bucket = buckets.get(dayKey)!;
     while (bucket.length < maxPerDay && unassigned.length > 0) {
       let bestIdx = -1;
       let bestScore = Number.POSITIVE_INFINITY;
@@ -480,12 +532,11 @@ export function buildWeeklySupervisionSchedule(
   }
 
   // 5b. Para las obras restantes, formar clusters geográficos puros (sin mezclar municipios lejanos)
-  const freeDayCount = freeActiveDays.length;
+  const freeDayCount = freeActiveKeys.length;
   const maxFreeCapacity = freeDayCount * maxPerDay;
   const poolForFreeDays = unassigned.splice(0, maxFreeCapacity);
   const naturalClusters: SupervisionObraItem[][] = [];
 
-  // Tope natural por cluster: si hay más días libres que clusters esperados, evitar clusters sobredimensionados
   const idealClusterSize =
     freeDayCount > 0
       ? Math.max(1, Math.min(maxPerDay, Math.ceil(poolForFreeDays.length / freeDayCount)))
@@ -536,13 +587,11 @@ export function buildWeeklySupervisionSchedule(
     for (let a = 0; a < naturalClusters.length; a++) {
       for (let b = a + 1; b < naturalClusters.length; b++) {
         if (naturalClusters[a].length + naturalClusters[b].length > maxPerDay) continue;
-        // Calcular distancia mínima entre clusters
         let minDist = Number.POSITIVE_INFINITY;
         for (const itemA of naturalClusters[a]) {
           const d = distanceToGroup(itemA, naturalClusters[b]).km;
           if (d < minDist) minDist = d;
         }
-        // Si ninguno tiene distancia finita (sin GPS), preferir juntar los dos grupos más pequeños
         const sizeSum = naturalClusters[a].length + naturalClusters[b].length;
         const cost = Number.isFinite(minDist) ? minDist : 500 + sizeSum * 10;
         if (!bestMerge || cost < bestMerge.cost) {
@@ -552,7 +601,6 @@ export function buildWeeklySupervisionSchedule(
     }
 
     if (!bestMerge) {
-      // Si no se puede fusionar respetando maxPerDay, mover elementos sobrantes al final para overflow
       const smallestIdx = naturalClusters.reduce(
         (minIdx, g, idx, arr) => (g.length < arr[minIdx].length ? idx : minIdx),
         0,
@@ -569,10 +617,8 @@ export function buildWeeklySupervisionSchedule(
     naturalClusters.splice(bestMerge.b, 1);
   }
 
-  // 5d. Si hay MENOS clusters que días libres (ej. al activar Fin de semana = 7 días),
-  //     dividir los clusters más grandes por cercanía interna para repartir las obras en TODOS los días activos
+  // 5d. Si hay MENOS clusters que días libres, dividir los clusters más grandes para equilibrar la ventana
   while (naturalClusters.length < freeDayCount && naturalClusters.some((g) => g.length > 1)) {
-    // Elegir el cluster más grande (desempatando por mayor dispersión interna)
     let splitIdx = -1;
     let maxLen = 1;
     for (let i = 0; i < naturalClusters.length; i++) {
@@ -603,45 +649,45 @@ export function buildWeeklySupervisionSchedule(
     return gB.length - gA.length;
   });
 
-  // Asignar clusters a los días libres
-  for (let i = 0; i < freeActiveDays.length && i < naturalClusters.length; i++) {
-    buckets.get(freeActiveDays[i])!.push(...naturalClusters[i]);
+  // Asignar clusters a los días libres de la ventana móvil (HOY -> siguiente día hábil -> ...)
+  for (let i = 0; i < freeActiveKeys.length && i < naturalClusters.length; i++) {
+    buckets.get(freeActiveKeys[i])!.push(...naturalClusters[i]);
   }
 
-  // 6. Si aún quedaron obras en unassigned y hay algún espacio residual (en días manuales o libres < idealClusterSize/maxPerDay)
+  // 6. Si aún quedaron obras en unassigned y hay algún espacio residual
   while (unassigned.length > 0 && targetDayCount > 0) {
     const candidate = unassigned[0];
-    let bestDay: DayOfWeekIndex | null = null;
+    let bestKey: string | null = null;
     let bestKm = Number.POSITIVE_INFINITY;
 
-    for (const dayIdx of orderedActiveDays) {
-      const bucket = buckets.get(dayIdx)!;
+    for (const dayKey of orderedActiveKeys) {
+      const bucket = buckets.get(dayKey)!;
       if (bucket.length >= maxPerDay) continue;
       if (bucket.length === 0) {
-        bestDay = dayIdx;
+        bestKey = dayKey;
         bestKm = 0;
         break;
       }
       const prox = distanceToGroup(candidate, bucket);
       if (prox.km < bestKm) {
         bestKm = prox.km;
-        bestDay = dayIdx;
+        bestKey = dayKey;
       }
     }
 
-    if (bestDay === null) {
+    if (bestKey === null) {
       let minLen = Number.POSITIVE_INFINITY;
-      for (const dayIdx of orderedActiveDays) {
-        const bucket = buckets.get(dayIdx)!;
+      for (const dayKey of orderedActiveKeys) {
+        const bucket = buckets.get(dayKey)!;
         if (bucket.length < maxPerDay && bucket.length < minLen) {
           minLen = bucket.length;
-          bestDay = dayIdx;
+          bestKey = dayKey;
         }
       }
     }
 
-    if (bestDay === null) break;
-    buckets.get(bestDay)!.push(unassigned.shift()!);
+    if (bestKey === null) break;
+    buckets.get(bestKey)!.push(unassigned.shift()!);
   }
 
   void idealClusterSize;
@@ -650,26 +696,24 @@ export function buildWeeklySupervisionSchedule(
   let totalScheduled = 0;
   let totalKm = 0;
 
-  const days: DaySchedule[] = DAY_META.map((meta) => {
-    const dayDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + meta.dayIndex);
-    const dayKey = formatYmd(dayDate);
-    const rawBucket = buckets.get(meta.dayIndex) || [];
+  const days: DaySchedule[] = windowSlots.map((slot) => {
+    const rawBucket = buckets.get(slot.dayKey) || [];
     const { ordered, totalKm: dayKm } = optimizeDayRoute(rawBucket);
 
     totalScheduled += ordered.length;
     totalKm += dayKm;
 
     return {
-      dayIndex: meta.dayIndex,
-      dayKey,
-      dayName: meta.dayName,
-      shortName: meta.shortName,
-      dateDisplay: `${dayDate.getDate()} ${SHORT_MONTHS[dayDate.getMonth()]}`,
-      color: meta.color,
-      isWeekend: meta.isWeekend,
-      isActiveForAuto: activeDaySet.has(meta.dayIndex) && !isPastDay(meta.dayIndex),
-      isToday: dayKey === todayKey,
-      isPast: isPastDay(meta.dayIndex),
+      dayIndex: slot.dayIndex,
+      dayKey: slot.dayKey,
+      dayName: slot.meta.dayName,
+      shortName: slot.meta.shortName,
+      dateDisplay: `${slot.date.getDate()} ${SHORT_MONTHS[slot.date.getMonth()]}`,
+      color: slot.meta.color,
+      isWeekend: slot.meta.isWeekend,
+      isActiveForAuto: slot.isActiveForAuto,
+      isToday: slot.isToday,
+      isPast: slot.isPast,
       items: ordered,
       totalKm: dayKm,
       clusterLabel: buildClusterLabel(ordered),
@@ -677,11 +721,13 @@ export function buildWeeklySupervisionSchedule(
     };
   });
 
-  const weekLabel = `${monday.getDate()} ${SHORT_MONTHS[monday.getMonth()]} – ${sunday.getDate()} ${SHORT_MONTHS[sunday.getMonth()]} ${sunday.getFullYear()}`;
+  const firstDate = windowDates[0];
+  const lastDate = windowDates[windowDates.length - 1];
+  const weekLabel = `${firstDate.getDate()} ${SHORT_MONTHS[firstDate.getMonth()]} – ${lastDate.getDate()} ${SHORT_MONTHS[lastDate.getMonth()]} ${lastDate.getFullYear()}`;
 
   return {
-    weekStart: formatYmd(monday),
-    weekEnd: formatYmd(sunday),
+    weekStart: formatYmd(firstDate),
+    weekEnd: formatYmd(lastDate),
     weekLabel,
     days,
     overflow: unassigned,
