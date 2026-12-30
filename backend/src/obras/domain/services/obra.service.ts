@@ -483,7 +483,7 @@ export class ObraService {
     }
 
     // Preparar adjuntos en memoria (nunca se persisten en S3 ni en DynamoDB)
-    const rawAdjuntos = Array.isArray(dto.adjuntos) ? dto.adjuntos.slice(0, 6) : [];
+    const rawAdjuntos = Array.isArray(dto.adjuntos) ? dto.adjuntos : [];
     let totalBytes = 0;
     const attachments: Array<{ filename: string; content: Buffer; contentType?: string }> = [];
     for (const adj of rawAdjuntos) {
@@ -491,8 +491,8 @@ export class ObraService {
       if (!cleanB64) continue;
       const buf = Buffer.from(cleanB64, 'base64');
       totalBytes += buf.length;
-      if (totalBytes > 10 * 1024 * 1024) {
-        throw new BadRequestException('El tamaño total de los archivos adjuntos no debe exceder 10 MB.');
+      if (totalBytes > 25 * 1024 * 1024) {
+        throw new BadRequestException('El tamaño total de los archivos adjuntos supera el límite de correo (25 MB).');
       }
       attachments.push({
         filename: adj.filename.replace(/[^\w.\-() ]+/g, '_'),

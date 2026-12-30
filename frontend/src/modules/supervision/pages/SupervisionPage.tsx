@@ -404,18 +404,8 @@ export default function SupervisionPage() {
     e.target.value = '';
     if (files.length === 0) return;
 
-    const remainingSlots = Math.max(0, 6 - obsAttachments.length);
-    const toProcess = files.slice(0, remainingSlots);
-    if (files.length > remainingSlots) {
-      setSnackbar({
-        open: true,
-        message: 'Se permiten hasta 6 archivos adjuntos por correo.',
-        severity: 'info',
-      });
-    }
-
     try {
-      const prepared = await Promise.all(toProcess.map(prepareAttachmentFile));
+      const prepared = await Promise.all(files.map(prepareAttachmentFile));
       setObsAttachments((prev) => [...prev, ...prepared]);
     } catch {
       setSnackbar({
@@ -2401,25 +2391,20 @@ export default function SupervisionPage() {
                         ref={attachmentInputRef}
                         type="file"
                         multiple
-                        accept="image/*,.pdf"
+                        accept="image/*,video/*,.heic,.heif,.mov,.mp4,.webm,.mkv,.avi,.pdf"
                         style={{ display: 'none' }}
                         onChange={handleAddAttachments}
                       />
                       <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                        <Box>
-                          <Typography variant="caption" sx={{ fontWeight: 800, color: '#92400e', display: 'block' }}>
-                            Evidencias adjuntas (opcional · máx. 6 archivos)
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: '#b45309', fontSize: '0.7rem' }}>
-                            Solo se adjuntan al correo; no se guardan en el sistema.
-                          </Typography>
-                        </Box>
+                        <Typography variant="caption" sx={{ fontWeight: 800, color: '#92400e' }}>
+                          Evidencias (imágenes o videos)
+                        </Typography>
                         <Button
                           size="small"
                           variant="outlined"
                           startIcon={<AttachFileIcon sx={{ fontSize: 15 }} />}
                           onClick={() => attachmentInputRef.current?.click()}
-                          disabled={obsAttachments.length >= 6 || Boolean(savingId)}
+                          disabled={Boolean(savingId)}
                           sx={{
                             borderColor: '#d97706',
                             color: '#92400e',
