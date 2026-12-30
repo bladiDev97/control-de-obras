@@ -89,31 +89,12 @@ export default function ReusableTable<T extends Record<string, any>>({
   // Multi-color filter state
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
 
-  // Column-driven filter availability (solo mostrar filtros que correspondan a columnas reales de la tabla)
+  // Column-driven filter availability (1 campo por cada columna de datos de la tabla)
   const columnKeys = React.useMemo(() => new Set(columns.map((col) => String(col.key))), [columns]);
 
   const hasStatusColumn = (showStatusFilter ?? true) && columnKeys.has('estatus');
   const hasTipoObraInColumns = columnKeys.has('tipoObra');
   const hasAnioInColumns = columnKeys.has('anio');
-  const hasContratistaInColumns = columnKeys.has('contratista');
-  const hasContratoInColumns = columnKeys.has('contrato') || columnKeys.has('numeroContrato');
-  const hasPlanoInColumns =
-    columnKeys.has('planoPdf') ||
-    columns.some((col) => String(col.label || '').toLowerCase().trim() === 'plano');
-  const hasGeosInColumns =
-    columnKeys.has('geos') ||
-    columnKeys.has('coordenadaX') ||
-    columnKeys.has('coordenadaY') ||
-    columns.some((col) => String(col.label || '').toLowerCase().trim() === 'geos');
-  const dateColumns = React.useMemo(
-    () =>
-      columns.filter((col) => {
-        const k = String(col.key).toLowerCase();
-        const l = String(col.label || '').toLowerCase();
-        return k.includes('fecha') || l.includes('fecha');
-      }),
-    [columns],
-  );
 
   // Inline dropdown flags (when allowAdvancedFilters === false)
   const hasTipoObraColumn = (showTipoObraFilter ?? true) && hasTipoObraInColumns;
@@ -123,16 +104,10 @@ export default function ReusableTable<T extends Record<string, any>>({
   const [tipoObraFilter, setTipoObraFilter] = useState<string>('TODOS');
   const [anioFilter, setAnioFilter] = useState<string>('TODOS');
 
-  // Advanced Filters State
+  // Advanced Filters State (1-to-1 por columna)
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
-  const [minDias, setMinDias] = useState<string>('');
-  const [maxDias, setMaxDias] = useState<string>('');
-  const [fechaDesde, setFechaDesde] = useState<string>('');
-  const [fechaHasta, setFechaHasta] = useState<string>('');
-  const [contratistaFilter, setContratistaFilter] = useState<string>('TODOS');
-  const [contratoFilter, setContratoFilter] = useState<string>('TODOS');
-  const [geosFilter, setGeosFilter] = useState<string>('TODOS');
-  const [planoFilter, setPlanoFilter] = useState<string>('TODOS');
+  const [colTextFilters, setColTextFilters] = useState<Record<string, string>>({});
+  const [colRangeFilters, setColRangeFilters] = useState<Record<string, { min: string; max: string }>>({});
 
   // Excel Export Menu State & Handlers
   const [excelMenuAnchor, setExcelMenuAnchor] = useState<null | HTMLElement>(null);
@@ -384,7 +359,86 @@ export default function ReusableTable<T extends Record<string, any>>({
     return colors;
   };
 
-  // Compute unique values for dropdowns (solo para columnas presentes)
+  const normalizeSearchText = (val: unknown): string =>
+    String(val ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  type ColumnFilterKind = 'status' | 'geos' | 'plano' | 'dateRange' | 'numberRange' | 'select' | 'text';
+
+  const SELECT_COLUMN_KEYS = new Set([
+    'tipoObra',
+    'anio',
+    'contrato',
+    'numeroContrato',
+    'contratista',
+    'zona',
+    'rol',
+    'area',
+  ]);
+
+  const getColumnFilterKind = (col: Column<T>): ColumnFilterKind => {
+    const key = String(col.key);
+    const keyLower = key.toLowerCase();
+    const labelLower = String(col.label || '').toLowerCase().trim();
+    if (key === 'estatus' || labelLower === 'estatus' || labelLower === 'status') return 'status';
+    if (key === 'geos' || key === 'coordenadas' || key === 'coordenadaX' || key === 'coordenadaY' || labelLower === 'geos') {
+      return 'geos';
+    }
+    if (key === 'planoPdf' || labelLower === 'plano') return 'plano';
+    if (keyLower.includes('fecha') || labelLower.includes('fecha')) return 'dateRange';
+    if (isDiasColumn(col)) return 'numberRange';
+    if (SELECT_COLUMN_KEYS.has(key)) return 'select';
+    return 'text';
+  };
+
+  // Columnas visibles en Filtros Avanzados: 1 a 1 con cada columna de datos de la tabla (omitiendo solo botones/checkboxes)
+  const filterableColumns = React.useMemo(() => {
+    return columns.filter((col) => {
+      const keyLower = String(col.key).toLowerCase();
+      const labelLower = String(col.label || '').toLowerCase().trim();
+      if (!labelLower) return false;
+      if (
+        keyLower === 'acciones' ||
+        keyLower === 'actions' ||
+        labelLower === 'acciones' ||
+        labelLower === 'seleccionar'
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [columns]);
+
+  // Valores únicos por columna tipo 'select'
+  const columnSelectOptions = React.useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const col of filterableColumns) {
+      if (getColumnFilterKind(col) !== 'select') continue;
+      const key = String(col.key);
+      const vals = Array.from(
+        new Set(
+          rows
+            .map((r) => {
+              const raw = key === 'contrato' ? r.contrato || r.numeroContrato : r[key];
+              return String(raw ?? '').trim();
+            })
+            .filter(Boolean),
+        ),
+      );
+      if (key === 'anio') {
+        vals.sort((a, b) => b.localeCompare(a));
+      } else {
+        vals.sort((a, b) => a.localeCompare(b));
+      }
+      map[key] = vals;
+    }
+    return map;
+  }, [rows, filterableColumns]);
+
+  // Opciones inline (para modo !allowAdvancedFilters)
   const tipoObraOptions = React.useMemo(() => {
     if (!hasTipoObraInColumns) return [];
     return Array.from(
@@ -399,80 +453,47 @@ export default function ReusableTable<T extends Record<string, any>>({
     ).sort((a, b) => b.localeCompare(a));
   }, [rows, hasAnioInColumns]);
 
-  const contratistaOptions = React.useMemo(() => {
-    if (!hasContratistaInColumns) return [];
-    return Array.from(
-      new Set(rows.map((r) => String(r.contratista || '').trim()).filter(Boolean))
-    ).sort((a, b) => a.localeCompare(b));
-  }, [rows, hasContratistaInColumns]);
-
-  const contratoOptions = React.useMemo(() => {
-    if (!hasContratoInColumns) return [];
-    return Array.from(
-      new Set(rows.map((r) => String(r.contrato || r.numeroContrato || '').trim()).filter(Boolean))
-    ).sort((a, b) => a.localeCompare(b));
-  }, [rows, hasContratoInColumns]);
-
-  const hasAnyAdvancedFilter =
-    allowAdvancedFilters &&
-    (hasStatusColumn ||
-      (hasContratistaInColumns && contratistaOptions.length > 0) ||
-      (hasContratoInColumns && contratoOptions.length > 0) ||
-      (hasTipoObraInColumns && tipoObraOptions.length > 0) ||
-      (hasAnioInColumns && anioOptions.length > 0) ||
-      hasDiasColumn ||
-      hasGeosInColumns ||
-      hasPlanoInColumns ||
-      dateColumns.length > 0);
+  const hasAnyAdvancedFilter = allowAdvancedFilters && filterableColumns.length > 0;
 
   // Compute active advanced filters count
   const activeFiltersCount = React.useMemo(() => {
     let count = 0;
-    if (hasStatusColumn && !statusFilter.includes('TODOS') && statusFilter.length > 0) count++;
-    if (hasTipoObraInColumns && tipoObraFilter !== 'TODOS') count++;
-    if (hasAnioInColumns && anioFilter !== 'TODOS') count++;
-    if (hasContratistaInColumns && contratistaFilter !== 'TODOS') count++;
-    if (hasContratoInColumns && contratoFilter !== 'TODOS') count++;
-    if (hasDiasColumn && (minDias !== '' || maxDias !== '')) count++;
-    if (hasGeosInColumns && geosFilter !== 'TODOS') count++;
-    if (hasPlanoInColumns && planoFilter !== 'TODOS') count++;
-    if (dateColumns.length > 0 && (fechaDesde !== '' || fechaHasta !== '')) count++;
+    for (const col of filterableColumns) {
+      const key = String(col.key);
+      const kind = getColumnFilterKind(col);
+      if (kind === 'status') {
+        if (!statusFilter.includes('TODOS') && statusFilter.length > 0) count++;
+      } else if (kind === 'numberRange' || kind === 'dateRange') {
+        const range = colRangeFilters[key];
+        if (range && (range.min !== '' || range.max !== '')) count++;
+      } else if (kind === 'select' || kind === 'geos' || kind === 'plano') {
+        const val = colTextFilters[key];
+        if (val && val !== 'TODOS') count++;
+      } else {
+        const val = colTextFilters[key];
+        if (val && val.trim() !== '') count++;
+      }
+    }
     return count;
-  }, [
-    hasStatusColumn,
-    statusFilter,
-    hasTipoObraInColumns,
-    tipoObraFilter,
-    hasAnioInColumns,
-    anioFilter,
-    hasContratistaInColumns,
-    contratistaFilter,
-    hasContratoInColumns,
-    contratoFilter,
-    hasDiasColumn,
-    minDias,
-    maxDias,
-    hasGeosInColumns,
-    geosFilter,
-    hasPlanoInColumns,
-    planoFilter,
-    dateColumns.length,
-    fechaDesde,
-    fechaHasta,
-  ]);
+  }, [filterableColumns, statusFilter, colTextFilters, colRangeFilters]);
 
   const handleResetFilters = () => {
     setStatusFilter(['TODOS']);
     setTipoObraFilter('TODOS');
     setAnioFilter('TODOS');
-    setContratistaFilter('TODOS');
-    setContratoFilter('TODOS');
-    setGeosFilter('TODOS');
-    setPlanoFilter('TODOS');
-    setMinDias('');
-    setMaxDias('');
-    setFechaDesde('');
-    setFechaHasta('');
+    setColTextFilters({});
+    setColRangeFilters({});
+  };
+
+  const setColText = (key: string, value: string) => {
+    setColTextFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const setColRange = (key: string, bound: 'min' | 'max', value: string) => {
+    setColRangeFilters((prev) => ({
+      ...prev,
+      [key]: { min: prev[key]?.min ?? '', max: prev[key]?.max ?? '', [bound]: value },
+    }));
   };
 
   const normalizeDateYmd = (raw: unknown): string => {
@@ -490,65 +511,125 @@ export default function ReusableTable<T extends Record<string, any>>({
     return '';
   };
 
+  const getRowTextForColumn = (row: T, key: string): string => {
+    if (key === 'rd') {
+      return [row.rd, row.poblacion, row.nombreSolicitante].filter(Boolean).join(' ');
+    }
+    if (key === 'oficio') {
+      const pad = row.oficioConsecutivo ? String(row.oficioConsecutivo).padStart(4, '0') : '';
+      return [row.oficio, row.numeroOficio, pad ? `CONS. ZONA -${pad}/${row.anio || ''}` : '']
+        .filter(Boolean)
+        .join(' ');
+    }
+    if (key === 'contrato') {
+      return String(row.contrato || row.numeroContrato || '');
+    }
+    return String(row[key] ?? '');
+  };
+
   // Apply filters
   const filtered = rows.filter((row) => {
-    // 1. Status Filter (Permite seleccionar 2 o más variables a la vez)
-    if (hasStatusColumn && !statusFilter.includes('TODOS') && statusFilter.length > 0) {
-      if (!statusFilter.includes(row.estatus)) return false;
-    }
-    // 2. Tipo Obra Filter
-    if (hasTipoObraInColumns && tipoObraFilter !== 'TODOS') {
-      if (String(row.tipoObra || '').toUpperCase().trim() !== tipoObraFilter.toUpperCase()) return false;
-    }
-    // 3. Anio Filter
-    if (hasAnioInColumns && anioFilter !== 'TODOS') {
-      if (String(row.anio || '').trim() !== String(anioFilter).trim()) return false;
-    }
-    // 4. Contratista Filter
-    if (hasContratistaInColumns && contratistaFilter !== 'TODOS') {
-      if (String(row.contratista || '').trim().toUpperCase() !== contratistaFilter.toUpperCase()) return false;
-    }
-    // 5. Contrato Filter
-    if (hasContratoInColumns && contratoFilter !== 'TODOS') {
-      const rowContrato = String(row.contrato || row.numeroContrato || '').trim().toUpperCase();
-      if (rowContrato !== contratoFilter.toUpperCase()) return false;
-    }
-    // 6. Rango de Días Transcurridos (solo si existe columna de días)
-    if (hasDiasColumn) {
-      const rawDias =
-        typeof row.diasSinCapitalizar === 'number'
-          ? row.diasSinCapitalizar
-          : typeof row.dias === 'number'
-          ? row.dias
-          : parseInt(row.dias, 10) || 0;
-      if (minDias !== '' && !isNaN(Number(minDias)) && rawDias < Number(minDias)) return false;
-      if (maxDias !== '' && !isNaN(Number(maxDias)) && rawDias > Number(maxDias)) return false;
-    }
-    // 7. Geos (Coordenadas) Filter
-    if (hasGeosInColumns && geosFilter !== 'TODOS') {
-      const hasGeo = Boolean(
-        (row.coordenadaX && String(row.coordenadaX).trim() !== '') ||
-        (row.coordenadaY && String(row.coordenadaY).trim() !== '')
-      );
-      if (geosFilter === 'CON' && !hasGeo) return false;
-      if (geosFilter === 'SIN' && hasGeo) return false;
-    }
-    // 8. Plano PDF Filter
-    if (hasPlanoInColumns && planoFilter !== 'TODOS') {
-      const hasPlano = Boolean(row.planoPdf && String(row.planoPdf).trim() !== '');
-      if (planoFilter === 'CON' && !hasPlano) return false;
-      if (planoFilter === 'SIN' && hasPlano) return false;
-    }
-    // 9. Rango de Fechas (solo si la tabla tiene columnas de fecha)
-    if (dateColumns.length > 0 && (fechaDesde || fechaHasta)) {
-      const rowDates = dateColumns
-        .map((c) => normalizeDateYmd(row[c.key]))
-        .filter(Boolean);
-      if (rowDates.length === 0) return false;
-      const matchesRange = rowDates.some(
-        (d) => (!fechaDesde || d >= fechaDesde) && (!fechaHasta || d <= fechaHasta),
-      );
-      if (!matchesRange) return false;
+    // 1. Inline dropdowns (cuando !allowAdvancedFilters)
+    if (!allowAdvancedFilters) {
+      if (hasStatusColumn && !statusFilter.includes('TODOS') && statusFilter.length > 0) {
+        if (!statusFilter.includes(row.estatus)) return false;
+      }
+      if (hasTipoObraInColumns && tipoObraFilter !== 'TODOS') {
+        if (String(row.tipoObra || '').toUpperCase().trim() !== tipoObraFilter.toUpperCase()) return false;
+      }
+      if (hasAnioInColumns && anioFilter !== 'TODOS') {
+        if (String(row.anio || '').trim() !== String(anioFilter).trim()) return false;
+      }
+    } else {
+      // 2. Filtros Avanzados 1-a-1 por cada columna de la tabla
+      for (const col of filterableColumns) {
+        const key = String(col.key);
+        const kind = getColumnFilterKind(col);
+
+        if (kind === 'status') {
+          if (!statusFilter.includes('TODOS') && statusFilter.length > 0) {
+            if (!statusFilter.includes(row.estatus)) return false;
+          }
+          continue;
+        }
+
+        if (kind === 'geos') {
+          const val = colTextFilters[key];
+          if (val && val !== 'TODOS') {
+            const hasGeo = Boolean(
+              (row.coordenadaX && String(row.coordenadaX).trim() !== '') ||
+              (row.coordenadaY && String(row.coordenadaY).trim() !== ''),
+            );
+            if (val === 'CON' && !hasGeo) return false;
+            if (val === 'SIN' && hasGeo) return false;
+          }
+          continue;
+        }
+
+        if (kind === 'plano') {
+          const val = colTextFilters[key];
+          if (val && val !== 'TODOS') {
+            const hasPlano = Boolean(row.planoPdf && String(row.planoPdf).trim() !== '');
+            if (val === 'CON' && !hasPlano) return false;
+            if (val === 'SIN' && hasPlano) return false;
+          }
+          continue;
+        }
+
+        if (kind === 'select') {
+          const val = colTextFilters[key];
+          if (val && val !== 'TODOS') {
+            const rawVal = key === 'contrato' ? row.contrato || row.numeroContrato : row[key];
+            if (String(rawVal ?? '').trim().toUpperCase() !== val.trim().toUpperCase()) return false;
+          }
+          continue;
+        }
+
+        if (kind === 'numberRange') {
+          const range = colRangeFilters[key];
+          if (range && (range.min !== '' || range.max !== '')) {
+            let numVal: number | null = null;
+            if (key === 'diasParaVencerse') {
+              const isActive =
+                row.estatus !== 'CAPITALIZADA' &&
+                row.estatus !== 'TERMINADA' &&
+                row.estatus !== 'CANCELADA';
+              numVal = isActive && typeof row.diasParaVencerse === 'number' ? row.diasParaVencerse : null;
+            } else {
+              const raw = row[key] ?? row.diasSinCapitalizar ?? row.dias;
+              if (typeof raw === 'number' && Number.isFinite(raw)) {
+                numVal = raw;
+              } else if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+                const parsed = Number(raw);
+                numVal = Number.isFinite(parsed) ? parsed : null;
+              }
+            }
+            if (numVal === null) return false;
+            if (range.min !== '' && !isNaN(Number(range.min)) && numVal < Number(range.min)) return false;
+            if (range.max !== '' && !isNaN(Number(range.max)) && numVal > Number(range.max)) return false;
+          }
+          continue;
+        }
+
+        if (kind === 'dateRange') {
+          const range = colRangeFilters[key];
+          if (range && (range.min !== '' || range.max !== '')) {
+            const ymd = normalizeDateYmd(row[key]);
+            if (!ymd) return false;
+            if (range.min && ymd < range.min) return false;
+            if (range.max && ymd > range.max) return false;
+          }
+          continue;
+        }
+
+        // Texto libre por columna
+        const query = colTextFilters[key];
+        if (query && query.trim() !== '') {
+          const hay = normalizeSearchText(getRowTextForColumn(row, key));
+          const needle = normalizeSearchText(query);
+          if (!hay.includes(needle)) return false;
+        }
+      }
     }
 
     // 7. Color Filter
@@ -1124,309 +1205,259 @@ export default function ReusableTable<T extends Record<string, any>>({
             </Box>
           </Box>
 
-          {/* Grid de Controles de Filtros */}
+          {/* Grid dinámico de Filtros 1-a-1 por cada columna de la tabla */}
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: {
                 xs: '1fr',
                 sm: 'repeat(2, 1fr)',
-                md: 'repeat(3, 1fr)',
-                lg: 'repeat(4, 1fr)',
+                md: 'repeat(4, 1fr)',
+                lg: 'repeat(5, 1fr)',
               },
-              gap: 2,
+              gap: 1.5,
               alignItems: 'flex-start',
             }}
           >
-            {/* 1. Estatus (Múltiple) */}
-            {hasStatusColumn && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  ESTATUS (MULTIVARIABLE)
-                </Typography>
-                <Select
-                  multiple
-                  size="small"
-                  fullWidth
-                  value={statusFilter.length === 0 ? ['TODOS'] : statusFilter}
-                  onChange={(e) => {
-                    const val =
-                      typeof e.target.value === 'string'
-                        ? e.target.value.split(',')
-                        : (e.target.value as string[]);
-                    if (val.includes('TODOS')) {
-                      if (statusFilter.includes('TODOS')) {
-                        const clean = val.filter((v) => v !== 'TODOS');
-                        setStatusFilter(clean.length === 0 ? ['TODOS'] : clean);
-                      } else {
-                        setStatusFilter(['TODOS']);
-                      }
-                    } else {
-                      setStatusFilter(val.length === 0 ? ['TODOS'] : val);
-                    }
-                  }}
-                  renderValue={(selected) => {
-                    const sel = selected as string[];
-                    if (sel.includes('TODOS') || sel.length === 0) return 'TODOS';
-                    const labels: Record<string, string> = {
-                      PENDIENTE: 'ASIGNAR',
-                      ASIGNADA: 'PROCESO',
-                      TERMINADA: 'TERMINADA',
-                      CAPITALIZADA: 'CAPITALIZADA',
-                      CANCELADA: 'CANCELADA',
-                    };
-                    return sel.map((s) => labels[s] || s).join(', ');
-                  }}
-                  sx={{
-                    height: 36,
-                    fontSize: '0.8rem',
-                    borderRadius: '8px',
-                    backgroundColor: '#ffffff',
-                  }}
-                >
-                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem', py: 0.5 }}>
-                    <Checkbox
-                      size="small"
-                      checked={statusFilter.includes('TODOS') || statusFilter.length === 0}
-                      sx={{ p: 0.5, mr: 0.5 }}
-                    />
-                    <ListItemText primary="TODOS" primaryTypographyProps={{ fontSize: '0.8rem', fontWeight: (statusFilter.includes('TODOS') || statusFilter.length === 0) ? 800 : 400 }} />
-                  </MenuItem>
-                  <MenuItem value="PENDIENTE" sx={{ fontSize: '0.8rem', py: 0.5 }}>
-                    <Checkbox
-                      size="small"
-                      checked={statusFilter.includes('PENDIENTE')}
-                      sx={{ p: 0.5, mr: 0.5 }}
-                    />
-                    <ListItemText primary="ASIGNAR" primaryTypographyProps={{ fontSize: '0.8rem', fontWeight: statusFilter.includes('PENDIENTE') ? 800 : 400 }} />
-                  </MenuItem>
-                  <MenuItem value="ASIGNADA" sx={{ fontSize: '0.8rem', py: 0.5 }}>
-                    <Checkbox
-                      size="small"
-                      checked={statusFilter.includes('ASIGNADA')}
-                      sx={{ p: 0.5, mr: 0.5 }}
-                    />
-                    <ListItemText primary="PROCESO" primaryTypographyProps={{ fontSize: '0.8rem', fontWeight: statusFilter.includes('ASIGNADA') ? 800 : 400 }} />
-                  </MenuItem>
-                  <MenuItem value="TERMINADA" sx={{ fontSize: '0.8rem', py: 0.5 }}>
-                    <Checkbox
-                      size="small"
-                      checked={statusFilter.includes('TERMINADA')}
-                      sx={{ p: 0.5, mr: 0.5 }}
-                    />
-                    <ListItemText primary="TERMINADA" primaryTypographyProps={{ fontSize: '0.8rem', fontWeight: statusFilter.includes('TERMINADA') ? 800 : 400 }} />
-                  </MenuItem>
-                  <MenuItem value="CAPITALIZADA" sx={{ fontSize: '0.8rem', py: 0.5 }}>
-                    <Checkbox
-                      size="small"
-                      checked={statusFilter.includes('CAPITALIZADA')}
-                      sx={{ p: 0.5, mr: 0.5 }}
-                    />
-                    <ListItemText primary="CAPITALIZADA" primaryTypographyProps={{ fontSize: '0.8rem', fontWeight: statusFilter.includes('CAPITALIZADA') ? 800 : 400 }} />
-                  </MenuItem>
-                  <MenuItem value="CANCELADA" sx={{ fontSize: '0.8rem', py: 0.5 }}>
-                    <Checkbox
-                      size="small"
-                      checked={statusFilter.includes('CANCELADA')}
-                      sx={{ p: 0.5, mr: 0.5 }}
-                    />
-                    <ListItemText primary="CANCELADA" primaryTypographyProps={{ fontSize: '0.8rem', fontWeight: statusFilter.includes('CANCELADA') ? 800 : 400 }} />
-                  </MenuItem>
-                </Select>
-              </Box>
-            )}
+            {filterableColumns.map((col) => {
+              const key = String(col.key);
+              const kind = getColumnFilterKind(col);
+              const colLabel = String(col.label || key).toUpperCase();
 
-            {/* 2. Contrato (solo si la tabla tiene columna Contrato) */}
-            {hasContratoInColumns && contratoOptions.length > 0 && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  CONTRATO
-                </Typography>
-                <Select
-                  size="small"
-                  fullWidth
-                  value={contratoFilter}
-                  onChange={(e) => setContratoFilter(e.target.value)}
-                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
-                >
-                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS ({contratoOptions.length})</MenuItem>
-                  {contratoOptions.map((c) => (
-                    <MenuItem key={c} value={c} sx={{ fontSize: '0.8rem' }}>{c}</MenuItem>
-                  ))}
-                </Select>
-              </Box>
-            )}
+              if (kind === 'status') {
+                return (
+                  <Box key={key}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.4, display: 'block', fontSize: '0.68rem' }}>
+                      {colLabel}
+                    </Typography>
+                    <Select
+                      multiple
+                      size="small"
+                      fullWidth
+                      value={statusFilter.length === 0 ? ['TODOS'] : statusFilter}
+                      onChange={(e) => {
+                        const val =
+                          typeof e.target.value === 'string'
+                            ? e.target.value.split(',')
+                            : (e.target.value as string[]);
+                        if (val.includes('TODOS')) {
+                          if (statusFilter.includes('TODOS')) {
+                            const clean = val.filter((v) => v !== 'TODOS');
+                            setStatusFilter(clean.length === 0 ? ['TODOS'] : clean);
+                          } else {
+                            setStatusFilter(['TODOS']);
+                          }
+                        } else {
+                          setStatusFilter(val.length === 0 ? ['TODOS'] : val);
+                        }
+                      }}
+                      renderValue={(selected) => {
+                        const sel = selected as string[];
+                        if (sel.includes('TODOS') || sel.length === 0) return 'TODOS';
+                        const labels: Record<string, string> = {
+                          PENDIENTE: 'ASIGNAR',
+                          ASIGNADA: 'PROCESO',
+                          TERMINADA: 'TERMINADA',
+                          CAPITALIZADA: 'CAPITALIZADA',
+                          CANCELADA: 'CANCELADA',
+                        };
+                        return sel.map((s) => labels[s] || s).join(', ');
+                      }}
+                      sx={{
+                        height: 34,
+                        fontSize: '0.78rem',
+                        borderRadius: '8px',
+                        backgroundColor: '#ffffff',
+                      }}
+                    >
+                      <MenuItem value="TODOS" sx={{ fontSize: '0.78rem', py: 0.4 }}>
+                        <Checkbox size="small" checked={statusFilter.includes('TODOS') || statusFilter.length === 0} sx={{ p: 0.4, mr: 0.5 }} />
+                        <ListItemText primary="TODOS" primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: statusFilter.includes('TODOS') || statusFilter.length === 0 ? 800 : 400 }} />
+                      </MenuItem>
+                      <MenuItem value="PENDIENTE" sx={{ fontSize: '0.78rem', py: 0.4 }}>
+                        <Checkbox size="small" checked={statusFilter.includes('PENDIENTE')} sx={{ p: 0.4, mr: 0.5 }} />
+                        <ListItemText primary="ASIGNAR" primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: statusFilter.includes('PENDIENTE') ? 800 : 400 }} />
+                      </MenuItem>
+                      <MenuItem value="ASIGNADA" sx={{ fontSize: '0.78rem', py: 0.4 }}>
+                        <Checkbox size="small" checked={statusFilter.includes('ASIGNADA')} sx={{ p: 0.4, mr: 0.5 }} />
+                        <ListItemText primary="PROCESO" primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: statusFilter.includes('ASIGNADA') ? 800 : 400 }} />
+                      </MenuItem>
+                      <MenuItem value="TERMINADA" sx={{ fontSize: '0.78rem', py: 0.4 }}>
+                        <Checkbox size="small" checked={statusFilter.includes('TERMINADA')} sx={{ p: 0.4, mr: 0.5 }} />
+                        <ListItemText primary="TERMINADA" primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: statusFilter.includes('TERMINADA') ? 800 : 400 }} />
+                      </MenuItem>
+                      <MenuItem value="CAPITALIZADA" sx={{ fontSize: '0.78rem', py: 0.4 }}>
+                        <Checkbox size="small" checked={statusFilter.includes('CAPITALIZADA')} sx={{ p: 0.4, mr: 0.5 }} />
+                        <ListItemText primary="CAPITALIZADA" primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: statusFilter.includes('CAPITALIZADA') ? 800 : 400 }} />
+                      </MenuItem>
+                      <MenuItem value="CANCELADA" sx={{ fontSize: '0.78rem', py: 0.4 }}>
+                        <Checkbox size="small" checked={statusFilter.includes('CANCELADA')} sx={{ p: 0.4, mr: 0.5 }} />
+                        <ListItemText primary="CANCELADA" primaryTypographyProps={{ fontSize: '0.78rem', fontWeight: statusFilter.includes('CANCELADA') ? 800 : 400 }} />
+                      </MenuItem>
+                    </Select>
+                  </Box>
+                );
+              }
 
-            {/* 3. Contratista (solo si la tabla tiene columna Contratista) */}
-            {hasContratistaInColumns && contratistaOptions.length > 0 && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  CONTRATISTA
-                </Typography>
-                <Select
-                  size="small"
-                  fullWidth
-                  value={contratistaFilter}
-                  onChange={(e) => setContratistaFilter(e.target.value)}
-                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
-                >
-                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS ({contratistaOptions.length})</MenuItem>
-                  {contratistaOptions.map((c) => (
-                    <MenuItem key={c} value={c} sx={{ fontSize: '0.8rem' }}>{c}</MenuItem>
-                  ))}
-                </Select>
-              </Box>
-            )}
+              if (kind === 'geos') {
+                return (
+                  <Box key={key}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.4, display: 'block', fontSize: '0.68rem' }}>
+                      {colLabel}
+                    </Typography>
+                    <Select
+                      size="small"
+                      fullWidth
+                      value={colTextFilters[key] || 'TODOS'}
+                      onChange={(e) => setColText(key, String(e.target.value))}
+                      sx={{ height: 34, fontSize: '0.78rem', bgcolor: '#ffffff', borderRadius: '8px' }}
+                    >
+                      <MenuItem value="TODOS" sx={{ fontSize: '0.78rem' }}>TODOS</MenuItem>
+                      <MenuItem value="CON" sx={{ fontSize: '0.78rem' }}>Con coordenadas</MenuItem>
+                      <MenuItem value="SIN" sx={{ fontSize: '0.78rem' }}>Sin coordenadas</MenuItem>
+                    </Select>
+                  </Box>
+                );
+              }
 
-            {/* 4. Tipo de Obra (solo si la tabla tiene columna Tipo Obra) */}
-            {hasTipoObraInColumns && tipoObraOptions.length > 0 && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  TIPO DE OBRA
-                </Typography>
-                <Select
-                  size="small"
-                  fullWidth
-                  value={tipoObraFilter}
-                  onChange={(e) => setTipoObraFilter(e.target.value)}
-                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
-                >
-                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS ({tipoObraOptions.length})</MenuItem>
-                  {tipoObraOptions.map((t) => (
-                    <MenuItem key={t} value={t} sx={{ fontSize: '0.8rem' }}>{t}</MenuItem>
-                  ))}
-                </Select>
-              </Box>
-            )}
+              if (kind === 'plano') {
+                return (
+                  <Box key={key}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.4, display: 'block', fontSize: '0.68rem' }}>
+                      {colLabel}
+                    </Typography>
+                    <Select
+                      size="small"
+                      fullWidth
+                      value={colTextFilters[key] || 'TODOS'}
+                      onChange={(e) => setColText(key, String(e.target.value))}
+                      sx={{ height: 34, fontSize: '0.78rem', bgcolor: '#ffffff', borderRadius: '8px' }}
+                    >
+                      <MenuItem value="TODOS" sx={{ fontSize: '0.78rem' }}>TODOS</MenuItem>
+                      <MenuItem value="CON" sx={{ fontSize: '0.78rem' }}>Con plano PDF</MenuItem>
+                      <MenuItem value="SIN" sx={{ fontSize: '0.78rem' }}>Sin plano</MenuItem>
+                    </Select>
+                  </Box>
+                );
+              }
 
-            {/* 5. Año (solo si la tabla tiene columna Año) */}
-            {hasAnioInColumns && anioOptions.length > 0 && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  AÑO
-                </Typography>
-                <Select
-                  size="small"
-                  fullWidth
-                  value={anioFilter}
-                  onChange={(e) => setAnioFilter(e.target.value)}
-                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
-                >
-                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS ({anioOptions.length})</MenuItem>
-                  {anioOptions.map((a) => (
-                    <MenuItem key={a} value={a} sx={{ fontSize: '0.8rem' }}>{a}</MenuItem>
-                  ))}
-                </Select>
-              </Box>
-            )}
+              if (kind === 'select') {
+                const opts = columnSelectOptions[key] || [];
+                return (
+                  <Box key={key}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.4, display: 'block', fontSize: '0.68rem' }}>
+                      {colLabel}
+                    </Typography>
+                    <Select
+                      size="small"
+                      fullWidth
+                      value={colTextFilters[key] || 'TODOS'}
+                      onChange={(e) => setColText(key, String(e.target.value))}
+                      sx={{ height: 34, fontSize: '0.78rem', bgcolor: '#ffffff', borderRadius: '8px' }}
+                    >
+                      <MenuItem value="TODOS" sx={{ fontSize: '0.78rem' }}>
+                        TODOS{opts.length > 0 ? ` (${opts.length})` : ''}
+                      </MenuItem>
+                      {opts.map((opt) => (
+                        <MenuItem key={opt} value={opt} sx={{ fontSize: '0.78rem' }}>
+                          {opt}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </Box>
+                );
+              }
 
-            {/* 6. Rango de Días (solo si la tabla tiene columna Días) */}
-            {hasDiasColumn && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  DÍAS (MÍN - MÁX)
-                </Typography>
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              if (kind === 'numberRange') {
+                const range = colRangeFilters[key] || { min: '', max: '' };
+                return (
+                  <Box key={key}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.4, display: 'block', fontSize: '0.68rem' }}>
+                      {colLabel}
+                    </Typography>
+                    <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}>
+                      <TextField
+                        size="small"
+                        type="number"
+                        placeholder="Mín"
+                        value={range.min}
+                        onChange={(e) => setColRange(key, 'min', e.target.value)}
+                        sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 34, fontSize: '0.78rem', borderRadius: '8px' } }}
+                      />
+                      <Typography variant="body2" sx={{ color: '#94a3b8' }}>-</Typography>
+                      <TextField
+                        size="small"
+                        type="number"
+                        placeholder="Máx"
+                        value={range.max}
+                        onChange={(e) => setColRange(key, 'max', e.target.value)}
+                        sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 34, fontSize: '0.78rem', borderRadius: '8px' } }}
+                      />
+                    </Box>
+                  </Box>
+                );
+              }
+
+              if (kind === 'dateRange') {
+                const range = colRangeFilters[key] || { min: '', max: '' };
+                return (
+                  <Box key={key} sx={{ gridColumn: { xs: '1', sm: 'span 2' } }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.4, display: 'block', fontSize: '0.68rem' }}>
+                      {colLabel}
+                    </Typography>
+                    <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}>
+                      <TextField
+                        size="small"
+                        type="date"
+                        InputLabelProps={{ shrink: true }}
+                        value={range.min}
+                        onChange={(e) => setColRange(key, 'min', e.target.value)}
+                        sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 34, fontSize: '0.78rem', borderRadius: '8px' } }}
+                      />
+                      <Typography variant="body2" sx={{ color: '#94a3b8' }}>a</Typography>
+                      <TextField
+                        size="small"
+                        type="date"
+                        InputLabelProps={{ shrink: true }}
+                        value={range.max}
+                        onChange={(e) => setColRange(key, 'max', e.target.value)}
+                        sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 34, fontSize: '0.78rem', borderRadius: '8px' } }}
+                      />
+                    </Box>
+                  </Box>
+                );
+              }
+
+              // Texto libre por columna
+              return (
+                <Box key={key}>
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.4, display: 'block', fontSize: '0.68rem' }}>
+                    {colLabel}
+                  </Typography>
                   <TextField
                     size="small"
-                    type="number"
-                    placeholder="Mín"
-                    value={minDias}
-                    onChange={(e) => setMinDias(e.target.value)}
-                    sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
-                  />
-                  <Typography variant="body2" sx={{ color: '#94a3b8' }}>-</Typography>
-                  <TextField
-                    size="small"
-                    type="number"
-                    placeholder="Máx"
-                    value={maxDias}
-                    onChange={(e) => setMaxDias(e.target.value)}
-                    sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
-                  />
-                </Box>
-              </Box>
-            )}
-
-            {/* 7. Geos (solo si la tabla tiene columna Geos) */}
-            {hasGeosInColumns && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  GEOS
-                </Typography>
-                <Select
-                  size="small"
-                  fullWidth
-                  value={geosFilter}
-                  onChange={(e) => setGeosFilter(e.target.value)}
-                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
-                >
-                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS</MenuItem>
-                  <MenuItem value="CON" sx={{ fontSize: '0.8rem' }}>Con coordenadas</MenuItem>
-                  <MenuItem value="SIN" sx={{ fontSize: '0.8rem' }}>Sin coordenadas</MenuItem>
-                </Select>
-              </Box>
-            )}
-
-            {/* 8. Plano (solo si la tabla tiene columna Plano) */}
-            {hasPlanoInColumns && (
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  PLANO
-                </Typography>
-                <Select
-                  size="small"
-                  fullWidth
-                  value={planoFilter}
-                  onChange={(e) => setPlanoFilter(e.target.value)}
-                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
-                >
-                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS</MenuItem>
-                  <MenuItem value="CON" sx={{ fontSize: '0.8rem' }}>Con plano PDF</MenuItem>
-                  <MenuItem value="SIN" sx={{ fontSize: '0.8rem' }}>Sin plano</MenuItem>
-                </Select>
-              </Box>
-            )}
-
-            {/* 9. Rango de Fechas (solo si la tabla tiene columnas de fecha) */}
-            {dateColumns.length > 0 && (
-              <Box sx={{ gridColumn: { xs: '1', sm: 'span 2' } }}>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                  RANGO DE FECHAS ({dateColumns.map((c) => c.label.toUpperCase()).join(' / ')})
-                </Typography>
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  <TextField
-                    size="small"
-                    type="date"
-                    label="Desde"
-                    InputLabelProps={{ shrink: true }}
-                    value={fechaDesde}
-                    onChange={(e) => setFechaDesde(e.target.value)}
-                    sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
-                  />
-                  <Typography variant="body2" sx={{ color: '#94a3b8' }}>a</Typography>
-                  <TextField
-                    size="small"
-                    type="date"
-                    label="Hasta"
-                    InputLabelProps={{ shrink: true }}
-                    value={fechaHasta}
-                    onChange={(e) => setFechaHasta(e.target.value)}
-                    sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
+                    fullWidth
+                    placeholder={`Filtrar ${col.label}...`}
+                    value={colTextFilters[key] || ''}
+                    onChange={(e) => setColText(key, e.target.value)}
+                    sx={{
+                      bgcolor: '#ffffff',
+                      '& .MuiOutlinedInput-root': { height: 34, fontSize: '0.78rem', borderRadius: '8px' },
+                    }}
                   />
                 </Box>
-              </Box>
-            )}
+              );
+            })}
           </Box>
 
           {/* Footer summary inside panel */}
-          <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box sx={{ mt: 1.75, pt: 1.25, borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Typography variant="caption" sx={{ color: '#64748b' }}>
-              Mostrando <strong>{filtered.length}</strong> de <strong>{rows.length}</strong> obras
+              Mostrando <strong>{filtered.length}</strong> de <strong>{rows.length}</strong> registros ({filterableColumns.length} columnas filtrables)
             </Typography>
             {activeFiltersCount > 0 && (
               <Typography variant="caption" sx={{ color: 'var(--verde-cfe)', fontWeight: 700 }}>
-                Filtros combinados activos: {activeFiltersCount}
+                Filtros activos: {activeFiltersCount}
               </Typography>
             )}
           </Box>
