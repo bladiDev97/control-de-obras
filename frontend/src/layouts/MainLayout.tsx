@@ -16,9 +16,9 @@ import {
   Chip,
   Menu,
   Divider,
+  Tooltip,
 } from '@mui/material';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import MenuIcon from '@mui/icons-material/Menu';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import BookIcon from '@mui/icons-material/Book';
@@ -86,18 +86,72 @@ export default function MainLayout() {
       {/* Header */}
       <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
         <Toolbar sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <IconButton
-              color="inherit"
-              aria-label="open drawer"
-              edge="start"
-              onClick={() => setDrawerOpen(true)}
-              sx={{ mr: 1, color: '#ffffff' }}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.25, sm: 1.75 }, minWidth: 0 }}>
+            <Tooltip title="Abrir menú de navegación">
+              <Box
+                component="button"
+                type="button"
+                aria-label="Abrir menú de navegación"
+                onClick={() => setDrawerOpen(true)}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  px: 1,
+                  py: 0.75,
+                  ml: -0.75,
+                  borderRadius: '10px',
+                  bgcolor: 'transparent',
+                  border: '1px solid transparent',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  transition: 'background-color 0.18s ease, border-color 0.18s ease, transform 0.12s ease',
+                  '&:hover': {
+                    bgcolor: 'rgba(255,255,255,0.16)',
+                    borderColor: 'rgba(255,255,255,0.22)',
+                  },
+                  '&:active': {
+                    transform: 'scale(0.97)',
+                  },
+                }}
+              >
+                <Box
+                  component="img"
+                  src="/cfe-logo-compact.png"
+                  alt="CFE"
+                  sx={{
+                    height: { xs: 24, sm: 28 },
+                    width: 'auto',
+                    display: 'block',
+                    filter: 'brightness(0) invert(1)',
+                    userSelect: 'none',
+                  }}
+                />
+              </Box>
+            </Tooltip>
+
+            <Box
+              sx={{
+                width: '1px',
+                height: 22,
+                bgcolor: 'rgba(255,255,255,0.34)',
+                flexShrink: 0,
+              }}
+            />
+
+            <Typography
+              variant="h6"
+              noWrap
+              onClick={() => navigate('/obras')}
+              sx={{
+                fontWeight: 800,
+                letterSpacing: '-0.01em',
+                color: '#ffffff',
+                fontSize: { xs: '1rem', sm: '1.12rem' },
+                cursor: 'pointer',
+              }}
             >
-              <MenuIcon />
-            </IconButton>
-            <Typography variant="h6" noWrap sx={{ fontWeight: 850, letterSpacing: '-0.01em', color: '#ffffff' }}>
-              ⚡ Control de Obras
+              Control de Obras
             </Typography>
           </Box>
 
@@ -214,10 +268,13 @@ export default function MainLayout() {
           onClick={handleToggleDrawer(false)}
           onKeyDown={handleToggleDrawer(false)}
         >
-          <Toolbar sx={{ px: 2, display: 'flex', alignItems: 'center' }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'var(--color-primary)' }}>
-              Menú de Navegación
-            </Typography>
+          <Toolbar sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, borderBottom: '1px solid #f1f5f9' }}>
+            <Box
+              component="img"
+              src="/cfe-logo.png"
+              alt="Comisión Federal de Electricidad"
+              sx={{ height: 32, width: 'auto', display: 'block' }}
+            />
           </Toolbar>
           <List>
             {menuItems.map((item) => {
