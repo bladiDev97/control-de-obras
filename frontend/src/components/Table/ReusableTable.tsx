@@ -89,10 +89,35 @@ export default function ReusableTable<T extends Record<string, any>>({
   // Multi-color filter state
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
 
-  // Check available filterable columns dynamically (respecting props)
-  const hasStatusColumn = (showStatusFilter ?? true) && columns.some((col) => col.key === 'estatus');
-  const hasTipoObraColumn = (showTipoObraFilter ?? true) && rows.length > 0 && 'tipoObra' in rows[0];
-  const hasAnioColumn = (showAnioFilter ?? true) && rows.length > 0 && 'anio' in rows[0];
+  // Column-driven filter availability (solo mostrar filtros que correspondan a columnas reales de la tabla)
+  const columnKeys = React.useMemo(() => new Set(columns.map((col) => String(col.key))), [columns]);
+
+  const hasStatusColumn = (showStatusFilter ?? true) && columnKeys.has('estatus');
+  const hasTipoObraInColumns = columnKeys.has('tipoObra');
+  const hasAnioInColumns = columnKeys.has('anio');
+  const hasContratistaInColumns = columnKeys.has('contratista');
+  const hasContratoInColumns = columnKeys.has('contrato') || columnKeys.has('numeroContrato');
+  const hasPlanoInColumns =
+    columnKeys.has('planoPdf') ||
+    columns.some((col) => String(col.label || '').toLowerCase().trim() === 'plano');
+  const hasGeosInColumns =
+    columnKeys.has('geos') ||
+    columnKeys.has('coordenadaX') ||
+    columnKeys.has('coordenadaY') ||
+    columns.some((col) => String(col.label || '').toLowerCase().trim() === 'geos');
+  const dateColumns = React.useMemo(
+    () =>
+      columns.filter((col) => {
+        const k = String(col.key).toLowerCase();
+        const l = String(col.label || '').toLowerCase();
+        return k.includes('fecha') || l.includes('fecha');
+      }),
+    [columns],
+  );
+
+  // Inline dropdown flags (when allowAdvancedFilters === false)
+  const hasTipoObraColumn = (showTipoObraFilter ?? true) && hasTipoObraInColumns;
+  const hasAnioColumn = (showAnioFilter ?? true) && hasAnioInColumns;
 
   const [statusFilter, setStatusFilter] = useState<string[]>(['TODOS']);
   const [tipoObraFilter, setTipoObraFilter] = useState<string>('TODOS');
@@ -105,6 +130,9 @@ export default function ReusableTable<T extends Record<string, any>>({
   const [fechaDesde, setFechaDesde] = useState<string>('');
   const [fechaHasta, setFechaHasta] = useState<string>('');
   const [contratistaFilter, setContratistaFilter] = useState<string>('TODOS');
+  const [contratoFilter, setContratoFilter] = useState<string>('TODOS');
+  const [geosFilter, setGeosFilter] = useState<string>('TODOS');
+  const [planoFilter, setPlanoFilter] = useState<string>('TODOS');
 
   // Excel Export Menu State & Handlers
   const [excelMenuAnchor, setExcelMenuAnchor] = useState<null | HTMLElement>(null);
@@ -356,46 +384,110 @@ export default function ReusableTable<T extends Record<string, any>>({
     return colors;
   };
 
-  // Compute unique values for dropdowns
+  // Compute unique values for dropdowns (solo para columnas presentes)
   const tipoObraOptions = React.useMemo(() => {
+    if (!hasTipoObraInColumns) return [];
     return Array.from(
       new Set(rows.map((r) => String(r.tipoObra || '').toUpperCase().trim()).filter(Boolean))
     ).sort();
-  }, [rows]);
+  }, [rows, hasTipoObraInColumns]);
 
   const anioOptions = React.useMemo(() => {
+    if (!hasAnioInColumns) return [];
     return Array.from(
       new Set(rows.map((r) => String(r.anio || '').trim()).filter(Boolean))
     ).sort((a, b) => b.localeCompare(a));
-  }, [rows]);
+  }, [rows, hasAnioInColumns]);
 
   const contratistaOptions = React.useMemo(() => {
+    if (!hasContratistaInColumns) return [];
     return Array.from(
       new Set(rows.map((r) => String(r.contratista || '').trim()).filter(Boolean))
     ).sort((a, b) => a.localeCompare(b));
-  }, [rows]);
+  }, [rows, hasContratistaInColumns]);
+
+  const contratoOptions = React.useMemo(() => {
+    if (!hasContratoInColumns) return [];
+    return Array.from(
+      new Set(rows.map((r) => String(r.contrato || r.numeroContrato || '').trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+  }, [rows, hasContratoInColumns]);
+
+  const hasAnyAdvancedFilter =
+    allowAdvancedFilters &&
+    (hasStatusColumn ||
+      (hasContratistaInColumns && contratistaOptions.length > 0) ||
+      (hasContratoInColumns && contratoOptions.length > 0) ||
+      (hasTipoObraInColumns && tipoObraOptions.length > 0) ||
+      (hasAnioInColumns && anioOptions.length > 0) ||
+      hasDiasColumn ||
+      hasGeosInColumns ||
+      hasPlanoInColumns ||
+      dateColumns.length > 0);
 
   // Compute active advanced filters count
   const activeFiltersCount = React.useMemo(() => {
     let count = 0;
-    if (!statusFilter.includes('TODOS') && statusFilter.length > 0) count++;
-    if (tipoObraFilter !== 'TODOS') count++;
-    if (anioFilter !== 'TODOS') count++;
-    if (contratistaFilter !== 'TODOS') count++;
-    if (minDias !== '' || maxDias !== '') count++;
-    if (fechaDesde !== '' || fechaHasta !== '') count++;
+    if (hasStatusColumn && !statusFilter.includes('TODOS') && statusFilter.length > 0) count++;
+    if (hasTipoObraInColumns && tipoObraFilter !== 'TODOS') count++;
+    if (hasAnioInColumns && anioFilter !== 'TODOS') count++;
+    if (hasContratistaInColumns && contratistaFilter !== 'TODOS') count++;
+    if (hasContratoInColumns && contratoFilter !== 'TODOS') count++;
+    if (hasDiasColumn && (minDias !== '' || maxDias !== '')) count++;
+    if (hasGeosInColumns && geosFilter !== 'TODOS') count++;
+    if (hasPlanoInColumns && planoFilter !== 'TODOS') count++;
+    if (dateColumns.length > 0 && (fechaDesde !== '' || fechaHasta !== '')) count++;
     return count;
-  }, [statusFilter, tipoObraFilter, anioFilter, contratistaFilter, minDias, maxDias, fechaDesde, fechaHasta]);
+  }, [
+    hasStatusColumn,
+    statusFilter,
+    hasTipoObraInColumns,
+    tipoObraFilter,
+    hasAnioInColumns,
+    anioFilter,
+    hasContratistaInColumns,
+    contratistaFilter,
+    hasContratoInColumns,
+    contratoFilter,
+    hasDiasColumn,
+    minDias,
+    maxDias,
+    hasGeosInColumns,
+    geosFilter,
+    hasPlanoInColumns,
+    planoFilter,
+    dateColumns.length,
+    fechaDesde,
+    fechaHasta,
+  ]);
 
   const handleResetFilters = () => {
     setStatusFilter(['TODOS']);
     setTipoObraFilter('TODOS');
     setAnioFilter('TODOS');
     setContratistaFilter('TODOS');
+    setContratoFilter('TODOS');
+    setGeosFilter('TODOS');
+    setPlanoFilter('TODOS');
     setMinDias('');
     setMaxDias('');
     setFechaDesde('');
     setFechaHasta('');
+  };
+
+  const normalizeDateYmd = (raw: unknown): string => {
+    if (!raw) return '';
+    const clean = String(raw).trim().split(' ')[0];
+    if (!clean) return '';
+    const parts = clean.split(/[-./]/);
+    if (parts.length !== 3) return '';
+    if (parts[0].length === 4) {
+      return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+    }
+    if (parts[2].length === 4) {
+      return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+    }
+    return '';
   };
 
   // Apply filters
@@ -405,31 +497,59 @@ export default function ReusableTable<T extends Record<string, any>>({
       if (!statusFilter.includes(row.estatus)) return false;
     }
     // 2. Tipo Obra Filter
-    if (tipoObraFilter !== 'TODOS') {
+    if (hasTipoObraInColumns && tipoObraFilter !== 'TODOS') {
       if (String(row.tipoObra || '').toUpperCase().trim() !== tipoObraFilter.toUpperCase()) return false;
     }
     // 3. Anio Filter
-    if (anioFilter !== 'TODOS') {
+    if (hasAnioInColumns && anioFilter !== 'TODOS') {
       if (String(row.anio || '').trim() !== String(anioFilter).trim()) return false;
     }
     // 4. Contratista Filter
-    if (contratistaFilter !== 'TODOS') {
+    if (hasContratistaInColumns && contratistaFilter !== 'TODOS') {
       if (String(row.contratista || '').trim().toUpperCase() !== contratistaFilter.toUpperCase()) return false;
     }
-    // 5. Rango de Días Transcurridos
-    const rowDias = typeof row.dias === 'number' ? row.dias : (parseInt(row.dias, 10) || 0);
-    if (minDias !== '' && !isNaN(Number(minDias))) {
-      if (rowDias < Number(minDias)) return false;
+    // 5. Contrato Filter
+    if (hasContratoInColumns && contratoFilter !== 'TODOS') {
+      const rowContrato = String(row.contrato || row.numeroContrato || '').trim().toUpperCase();
+      if (rowContrato !== contratoFilter.toUpperCase()) return false;
     }
-    if (maxDias !== '' && !isNaN(Number(maxDias))) {
-      if (rowDias > Number(maxDias)) return false;
+    // 6. Rango de Días Transcurridos (solo si existe columna de días)
+    if (hasDiasColumn) {
+      const rawDias =
+        typeof row.diasSinCapitalizar === 'number'
+          ? row.diasSinCapitalizar
+          : typeof row.dias === 'number'
+          ? row.dias
+          : parseInt(row.dias, 10) || 0;
+      if (minDias !== '' && !isNaN(Number(minDias)) && rawDias < Number(minDias)) return false;
+      if (maxDias !== '' && !isNaN(Number(maxDias)) && rawDias > Number(maxDias)) return false;
     }
-    // 6. Rango de Fechas
-    const rowDate = (row.fechaAsignacion || row.fechaPago || row.fechaInicio || row.fechaTerminoCampo || row.createdAt || '')
-      ? String(row.fechaAsignacion || row.fechaPago || row.fechaInicio || row.fechaTerminoCampo || row.createdAt).substring(0, 10)
-      : '';
-    if (fechaDesde && rowDate && rowDate < fechaDesde) return false;
-    if (fechaHasta && rowDate && rowDate > fechaHasta) return false;
+    // 7. Geos (Coordenadas) Filter
+    if (hasGeosInColumns && geosFilter !== 'TODOS') {
+      const hasGeo = Boolean(
+        (row.coordenadaX && String(row.coordenadaX).trim() !== '') ||
+        (row.coordenadaY && String(row.coordenadaY).trim() !== '')
+      );
+      if (geosFilter === 'CON' && !hasGeo) return false;
+      if (geosFilter === 'SIN' && hasGeo) return false;
+    }
+    // 8. Plano PDF Filter
+    if (hasPlanoInColumns && planoFilter !== 'TODOS') {
+      const hasPlano = Boolean(row.planoPdf && String(row.planoPdf).trim() !== '');
+      if (planoFilter === 'CON' && !hasPlano) return false;
+      if (planoFilter === 'SIN' && hasPlano) return false;
+    }
+    // 9. Rango de Fechas (solo si la tabla tiene columnas de fecha)
+    if (dateColumns.length > 0 && (fechaDesde || fechaHasta)) {
+      const rowDates = dateColumns
+        .map((c) => normalizeDateYmd(row[c.key]))
+        .filter(Boolean);
+      if (rowDates.length === 0) return false;
+      const matchesRange = rowDates.some(
+        (d) => (!fechaDesde || d >= fechaDesde) && (!fechaHasta || d <= fechaHasta),
+      );
+      if (!matchesRange) return false;
+    }
 
     // 7. Color Filter
     if (hasColorFilter && selectedColors.length > 0 && !selectedColors.includes('TODOS')) {
@@ -789,7 +909,7 @@ export default function ReusableTable<T extends Record<string, any>>({
             )}
 
             {/* Button to Toggle Advanced Filters Panel */}
-            {allowAdvancedFilters && (
+            {hasAnyAdvancedFilter && (
               <Button
                 size="small"
                 onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
@@ -941,7 +1061,7 @@ export default function ReusableTable<T extends Record<string, any>>({
       )}
 
       {/* 🚀 Panel Desplegable de Filtros Avanzados */}
-      {allowAdvancedFilters && (
+      {hasAnyAdvancedFilter && (
         <Collapse in={showAdvancedFilters}>
         <Box
           sx={{
@@ -1116,8 +1236,29 @@ export default function ReusableTable<T extends Record<string, any>>({
               </Box>
             )}
 
-            {/* 2. Contratista */}
-            {contratistaOptions.length > 0 && (
+            {/* 2. Contrato (solo si la tabla tiene columna Contrato) */}
+            {hasContratoInColumns && contratoOptions.length > 0 && (
+              <Box>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
+                  CONTRATO
+                </Typography>
+                <Select
+                  size="small"
+                  fullWidth
+                  value={contratoFilter}
+                  onChange={(e) => setContratoFilter(e.target.value)}
+                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
+                >
+                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS ({contratoOptions.length})</MenuItem>
+                  {contratoOptions.map((c) => (
+                    <MenuItem key={c} value={c} sx={{ fontSize: '0.8rem' }}>{c}</MenuItem>
+                  ))}
+                </Select>
+              </Box>
+            )}
+
+            {/* 3. Contratista (solo si la tabla tiene columna Contratista) */}
+            {hasContratistaInColumns && contratistaOptions.length > 0 && (
               <Box>
                 <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
                   CONTRATISTA
@@ -1137,8 +1278,8 @@ export default function ReusableTable<T extends Record<string, any>>({
               </Box>
             )}
 
-            {/* 3. Tipo de Obra */}
-            {tipoObraOptions.length > 0 && (
+            {/* 4. Tipo de Obra (solo si la tabla tiene columna Tipo Obra) */}
+            {hasTipoObraInColumns && tipoObraOptions.length > 0 && (
               <Box>
                 <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
                   TIPO DE OBRA
@@ -1158,8 +1299,8 @@ export default function ReusableTable<T extends Record<string, any>>({
               </Box>
             )}
 
-            {/* 4. Año */}
-            {anioOptions.length > 0 && (
+            {/* 5. Año (solo si la tabla tiene columna Año) */}
+            {hasAnioInColumns && anioOptions.length > 0 && (
               <Box>
                 <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
                   AÑO
@@ -1179,59 +1320,103 @@ export default function ReusableTable<T extends Record<string, any>>({
               </Box>
             )}
 
-            {/* 5. Rango de Días Transcurridos */}
-            <Box>
-              <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                DÍAS TRANSCURRIDOS (MÍN - MÁX)
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                <TextField
-                  size="small"
-                  type="number"
-                  placeholder="Mín"
-                  value={minDias}
-                  onChange={(e) => setMinDias(e.target.value)}
-                  sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
-                />
-                <Typography variant="body2" sx={{ color: '#94a3b8' }}>-</Typography>
-                <TextField
-                  size="small"
-                  type="number"
-                  placeholder="Máx"
-                  value={maxDias}
-                  onChange={(e) => setMaxDias(e.target.value)}
-                  sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
-                />
+            {/* 6. Rango de Días (solo si la tabla tiene columna Días) */}
+            {hasDiasColumn && (
+              <Box>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
+                  DÍAS (MÍN - MÁX)
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <TextField
+                    size="small"
+                    type="number"
+                    placeholder="Mín"
+                    value={minDias}
+                    onChange={(e) => setMinDias(e.target.value)}
+                    sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
+                  />
+                  <Typography variant="body2" sx={{ color: '#94a3b8' }}>-</Typography>
+                  <TextField
+                    size="small"
+                    type="number"
+                    placeholder="Máx"
+                    value={maxDias}
+                    onChange={(e) => setMaxDias(e.target.value)}
+                    sx={{ bgcolor: '#ffffff', '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
+                  />
+                </Box>
               </Box>
-            </Box>
+            )}
 
-            {/* 6. Rango de Fechas (Desde - Hasta) */}
-            <Box sx={{ gridColumn: { xs: '1', sm: 'span 2' } }}>
-              <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
-                RANGO DE FECHAS (ASIGNACIÓN / INICIO / PAGO)
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                <TextField
+            {/* 7. Geos (solo si la tabla tiene columna Geos) */}
+            {hasGeosInColumns && (
+              <Box>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
+                  GEOS
+                </Typography>
+                <Select
                   size="small"
-                  type="date"
-                  label="Desde"
-                  InputLabelProps={{ shrink: true }}
-                  value={fechaDesde}
-                  onChange={(e) => setFechaDesde(e.target.value)}
-                  sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
-                />
-                <Typography variant="body2" sx={{ color: '#94a3b8' }}>a</Typography>
-                <TextField
-                  size="small"
-                  type="date"
-                  label="Hasta"
-                  InputLabelProps={{ shrink: true }}
-                  value={fechaHasta}
-                  onChange={(e) => setFechaHasta(e.target.value)}
-                  sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
-                />
+                  fullWidth
+                  value={geosFilter}
+                  onChange={(e) => setGeosFilter(e.target.value)}
+                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
+                >
+                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS</MenuItem>
+                  <MenuItem value="CON" sx={{ fontSize: '0.8rem' }}>Con coordenadas</MenuItem>
+                  <MenuItem value="SIN" sx={{ fontSize: '0.8rem' }}>Sin coordenadas</MenuItem>
+                </Select>
               </Box>
-            </Box>
+            )}
+
+            {/* 8. Plano (solo si la tabla tiene columna Plano) */}
+            {hasPlanoInColumns && (
+              <Box>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
+                  PLANO
+                </Typography>
+                <Select
+                  size="small"
+                  fullWidth
+                  value={planoFilter}
+                  onChange={(e) => setPlanoFilter(e.target.value)}
+                  sx={{ height: 36, fontSize: '0.8rem', bgcolor: '#ffffff', borderRadius: '8px' }}
+                >
+                  <MenuItem value="TODOS" sx={{ fontSize: '0.8rem' }}>TODOS</MenuItem>
+                  <MenuItem value="CON" sx={{ fontSize: '0.8rem' }}>Con plano PDF</MenuItem>
+                  <MenuItem value="SIN" sx={{ fontSize: '0.8rem' }}>Sin plano</MenuItem>
+                </Select>
+              </Box>
+            )}
+
+            {/* 9. Rango de Fechas (solo si la tabla tiene columnas de fecha) */}
+            {dateColumns.length > 0 && (
+              <Box sx={{ gridColumn: { xs: '1', sm: 'span 2' } }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mb: 0.5, display: 'block' }}>
+                  RANGO DE FECHAS ({dateColumns.map((c) => c.label.toUpperCase()).join(' / ')})
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <TextField
+                    size="small"
+                    type="date"
+                    label="Desde"
+                    InputLabelProps={{ shrink: true }}
+                    value={fechaDesde}
+                    onChange={(e) => setFechaDesde(e.target.value)}
+                    sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
+                  />
+                  <Typography variant="body2" sx={{ color: '#94a3b8' }}>a</Typography>
+                  <TextField
+                    size="small"
+                    type="date"
+                    label="Hasta"
+                    InputLabelProps={{ shrink: true }}
+                    value={fechaHasta}
+                    onChange={(e) => setFechaHasta(e.target.value)}
+                    sx={{ bgcolor: '#ffffff', flex: 1, '& .MuiOutlinedInput-root': { height: 36, fontSize: '0.8rem' } }}
+                  />
+                </Box>
+              </Box>
+            )}
           </Box>
 
           {/* Footer summary inside panel */}
@@ -1253,7 +1438,7 @@ export default function ReusableTable<T extends Record<string, any>>({
         ref={tableContainerRef}
         sx={{
           width: '100%',
-          maxHeight: { xs: 'calc(100vh - 280px)', sm: 'calc(100vh - 220px)' },
+          maxHeight: { xs: 'calc(100vh - 300px)', sm: 'calc(100vh - 255px)' },
           overflowY: 'auto',
           overflowX: 'auto',
           WebkitOverflowScrolling: 'touch',

@@ -73,22 +73,27 @@ body {
 
 .content-body {
   flex: 1;
-  padding: calc(var(--spacing-base) * 4);
+  padding: calc(var(--spacing-base) * 3) calc(var(--spacing-base) * 4) 56px;
 }
 
 .app-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1100;
   background: linear-gradient(135deg, var(--verde-cfe) 0%, #007650 100%) !important;
   color: var(--texto-blanco) !important;
-  padding: calc(var(--spacing-base) * 2.5) calc(var(--spacing-base) * 4) !important;
+  padding: 7px calc(var(--spacing-base) * 3.5) !important;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.75rem !important;
+  font-size: 0.68rem !important;
   font-weight: 800 !important;
   text-transform: uppercase;
-  letter-spacing: 2px;
+  letter-spacing: 1.5px;
   border-top: none !important;
-  box-shadow: 0 -4px 20px rgba(0, 142, 96, 0.1);
+  box-shadow: 0 -2px 14px rgba(0, 142, 96, 0.14);
 }
 
 .page-title {
