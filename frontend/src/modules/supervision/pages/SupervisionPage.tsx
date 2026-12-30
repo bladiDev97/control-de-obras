@@ -78,19 +78,70 @@ function formatShortDate(raw?: string): string {
   return `${parsed.getDate()} ${SHORT_MONTHS[parsed.getMonth()]}`;
 }
 
-function getUrgencyStyle(days: number): { label: string; bg: string; color: string; dot: string } {
-  if (days >= 15) {
-    return { label: `${days}d`, bg: '#fef2f2', color: '#dc2626', dot: '#dc2626' };
+function getUrgencyStyle(diasParaVencer: number): {
+  label: string;
+  compactLabel: string;
+  bg: string;
+  color: string;
+  dot: string;
+} {
+  if (diasParaVencer < 0) {
+    const late = Math.abs(diasParaVencer);
+    return {
+      label: `Vencida +${late}d`,
+      compactLabel: `Venc. +${late}d`,
+      bg: '#fef2f2',
+      color: '#dc2626',
+      dot: '#dc2626',
+    };
   }
-  if (days >= 7) {
-    return { label: `${days}d`, bg: '#fffbeb', color: '#d97706', dot: '#f59e0b' };
+  if (diasParaVencer === 0) {
+    return {
+      label: 'Vence hoy',
+      compactLabel: 'Vence hoy',
+      bg: '#fef2f2',
+      color: '#dc2626',
+      dot: '#dc2626',
+    };
+  }
+  if (diasParaVencer <= 3) {
+    return {
+      label: diasParaVencer === 1 ? 'Falta 1d' : `Faltan ${diasParaVencer}d`,
+      compactLabel: `${diasParaVencer}d`,
+      bg: '#fef2f2',
+      color: '#dc2626',
+      dot: '#dc2626',
+    };
+  }
+  if (diasParaVencer <= 7) {
+    return {
+      label: `Faltan ${diasParaVencer}d`,
+      compactLabel: `${diasParaVencer}d`,
+      bg: '#fffbeb',
+      color: '#d97706',
+      dot: '#f59e0b',
+    };
   }
   return {
-    label: days === 0 ? 'Hoy' : `${days}d`,
+    label: `Faltan ${diasParaVencer}d`,
+    compactLabel: `${diasParaVencer}d`,
     bg: '#ecfdf5',
     color: '#059669',
     dot: '#10b981',
   };
+}
+
+function formatDeadlineTooltip(item: SupervisionObraItem): string {
+  const limiteStr = item.fechaLimiteSupervision
+    ? formatShortDate(item.fechaLimiteSupervision)
+    : 'N/A';
+  if (item.diasParaVencer < 0) {
+    return `Vencida hace ${Math.abs(item.diasParaVencer)} días (límite 18d: ${limiteStr}) · Término campo: ${item.obra.fechaTerminoCampo} (${item.diasSinSupervisar}d)`;
+  }
+  if (item.diasParaVencer === 0) {
+    return `Vence hoy (límite 18d: ${limiteStr}) · Término campo: ${item.obra.fechaTerminoCampo} (${item.diasSinSupervisar}d)`;
+  }
+  return `Faltan ${item.diasParaVencer} días para vencer (límite 18d: ${limiteStr}) · Término campo: ${item.obra.fechaTerminoCampo} (${item.diasSinSupervisar}d)`;
 }
 
 function formatProximityChip(item: SupervisionObraItem): string {
@@ -484,25 +535,26 @@ export default function SupervisionPage() {
     e.dataTransfer.setData('text/plain', obraId);
   };
 
-  const handleDragOverDay = (e: React.DragEvent, dayIndex: DayOfWeekIndex) => {
+  const handleDragOverDay = (e: React.DragEvent, day: DaySchedule) => {
+    if (day.isPast) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    if (dragOverDay !== dayIndex) {
-      setDragOverDay(dayIndex);
+    if (dragOverDay !== day.dayIndex) {
+      setDragOverDay(day.dayIndex);
     }
   };
 
-  const handleDropOnDay = (e: React.DragEvent, dayIndex: DayOfWeekIndex) => {
+  const handleDropOnDay = (e: React.DragEvent, day: DaySchedule) => {
+    if (day.isPast) return;
     e.preventDefault();
     const obraId = e.dataTransfer.getData('text/plain') || draggingObraId;
     setDragOverDay(null);
     setDraggingObraId(null);
     if (!obraId) return;
-    moveObraToDay(obraId, dayIndex);
-    const targetMeta = DAY_META.find((d) => d.dayIndex === dayIndex);
+    moveObraToDay(obraId, day.dayIndex);
     setSnackbar({
       open: true,
-      message: `Obra movida a ${targetMeta?.dayName || 'día seleccionado'}. Ruta recalculada.`,
+      message: `Obra movida a ${day.dayName}. Ruta recalculada.`,
       severity: 'info',
     });
   };
@@ -522,7 +574,7 @@ export default function SupervisionPage() {
   };
 
   const renderCompactCard = (day: DaySchedule, item: SupervisionObraItem) => {
-    const urg = getUrgencyStyle(item.diasSinSupervisar);
+    const urg = getUrgencyStyle(item.diasParaVencer);
     const prox = formatProximityChip(item);
     const isSaving = savingId === item.obra.id;
     const isDragging = draggingObraId === item.obra.id;
@@ -642,20 +694,21 @@ export default function SupervisionPage() {
             </Typography>
           </Stack>
 
-          <Tooltip title={`${item.diasSinSupervisar} días desde término en campo (${item.obra.fechaTerminoCampo})`}>
+          <Tooltip title={formatDeadlineTooltip(item)}>
             <Box
               sx={{
-                px: showWeekend ? 0.5 : 0.7,
+                px: showWeekend ? 0.45 : 0.65,
                 py: 0.15,
                 borderRadius: 1,
                 bgcolor: urg.bg,
                 color: urg.color,
-                fontSize: showWeekend ? '0.62rem' : '0.66rem',
+                fontSize: showWeekend ? '0.58rem' : '0.63rem',
                 fontWeight: 800,
                 flexShrink: 0,
+                whiteSpace: 'nowrap',
               }}
             >
-              {urg.label}
+              {showWeekend ? urg.compactLabel : urg.label}
             </Box>
           </Tooltip>
         </Stack>
@@ -731,7 +784,7 @@ export default function SupervisionPage() {
   };
 
   const renderWeekColumn = (day: DaySchedule) => {
-    const isDropTarget = dragOverDay === day.dayIndex;
+    const isDropTarget = !day.isPast && dragOverDay === day.dayIndex;
     const isCollapsedWeekend = day.isWeekend && !day.isActiveForAuto && day.items.length === 0;
     const dateNumber = day.dateDisplay.split(' ')[0];
     const dateMonth = day.dateDisplay.split(' ')[1] || '';
@@ -739,11 +792,11 @@ export default function SupervisionPage() {
     return (
       <Box
         key={day.dayKey}
-        onDragOver={(e) => handleDragOverDay(e, day.dayIndex)}
+        onDragOver={(e) => handleDragOverDay(e, day)}
         onDragLeave={() => {
           if (dragOverDay === day.dayIndex) setDragOverDay(null);
         }}
-        onDrop={(e) => handleDropOnDay(e, day.dayIndex)}
+        onDrop={(e) => handleDropOnDay(e, day)}
         sx={{
           borderRadius: 2.5,
           border: isDropTarget
@@ -753,9 +806,12 @@ export default function SupervisionPage() {
               : '1px solid #e2e8f0',
           bgcolor: isDropTarget
             ? `${day.color}0D`
-            : isCollapsedWeekend
-              ? '#f8fafc'
-              : '#fbfcfd',
+            : day.isPast
+              ? '#f1f5f9'
+              : isCollapsedWeekend
+                ? '#f8fafc'
+                : '#fbfcfd',
+          opacity: day.isPast ? 0.68 : 1,
           display: 'flex',
           flexDirection: 'column',
           minWidth: 0,
@@ -770,9 +826,9 @@ export default function SupervisionPage() {
             px: showWeekend ? 1 : 1.35,
             py: 1.15,
             minHeight: 78,
-            bgcolor: day.isToday ? `${day.color}12` : '#ffffff',
+            bgcolor: day.isToday ? `${day.color}12` : day.isPast ? '#f8fafc' : '#ffffff',
             borderBottom: '1px solid #e2e8f0',
-            borderTop: `4px solid ${day.color}`,
+            borderTop: `4px solid ${day.isPast ? '#cbd5e1' : day.color}`,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -787,7 +843,7 @@ export default function SupervisionPage() {
                     fontWeight: 800,
                     textTransform: 'uppercase',
                     letterSpacing: '0.04em',
-                    color: day.isToday ? day.color : '#64748b',
+                    color: day.isPast ? '#94a3b8' : day.isToday ? day.color : '#64748b',
                     fontSize: '0.7rem',
                   }}
                 >
@@ -797,7 +853,7 @@ export default function SupervisionPage() {
                   variant="h6"
                   sx={{
                     fontWeight: 850,
-                    color: day.isToday ? day.color : '#0f172a',
+                    color: day.isPast ? '#94a3b8' : day.isToday ? day.color : '#0f172a',
                     lineHeight: 1,
                     fontSize: '1.15rem',
                   }}
@@ -826,7 +882,11 @@ export default function SupervisionPage() {
                 </Typography>
               ) : (
                 <Typography variant="caption" sx={{ display: 'block', mt: 0.45, color: '#94a3b8', fontSize: '0.68rem' }}>
-                  {day.isWeekend && !day.isActiveForAuto ? 'Fin de semana' : 'Disponible'}
+                  {day.isPast
+                    ? 'Día pasado'
+                    : day.isWeekend && !day.isActiveForAuto
+                      ? 'Fin de semana'
+                      : 'Disponible'}
                 </Typography>
               )}
             </Box>
@@ -920,11 +980,13 @@ export default function SupervisionPage() {
               }}
             >
               <Typography variant="caption" sx={{ color: '#94a3b8', fontSize: '0.72rem' }}>
-                {isDropTarget
-                  ? 'Soltar aquí'
-                  : isCollapsedWeekend
-                    ? 'Arrastra aquí si requieres visita'
-                    : 'Sin visitas'}
+                {day.isPast
+                  ? 'Día pasado · obras recorridas a hoy'
+                  : isDropTarget
+                    ? 'Soltar aquí'
+                    : isCollapsedWeekend
+                      ? 'Arrastra aquí si requieres visita'
+                      : 'Sin visitas'}
               </Typography>
             </Box>
           ) : (
@@ -1011,6 +1073,13 @@ export default function SupervisionPage() {
                     sx={{ height: 20, fontWeight: 800, bgcolor: day.color, color: '#ffffff' }}
                   />
                 )}
+                {day.isPast && (
+                  <Chip
+                    label="Pasado"
+                    size="small"
+                    sx={{ height: 20, fontWeight: 700, bgcolor: '#e2e8f0', color: '#64748b' }}
+                  />
+                )}
                 {day.items.length > 0 && (
                   <Typography variant="body2" sx={{ color: '#475569', fontWeight: 600 }}>
                     · {day.clusterLabel}
@@ -1043,12 +1112,16 @@ export default function SupervisionPage() {
 
             {day.items.length === 0 ? (
               <Box sx={{ px: 2.5, py: 2, color: '#94a3b8' }}>
-                <Typography variant="body2">Sin visitas programadas este día.</Typography>
+                <Typography variant="body2">
+                  {day.isPast
+                    ? 'Día pasado · las obras pendientes se recorrieron a hoy en adelante.'
+                    : 'Sin visitas programadas este día.'}
+                </Typography>
               </Box>
             ) : (
               <Stack divider={<Divider flexItem />}>
                 {day.items.map((item) => {
-                  const urg = getUrgencyStyle(item.diasSinSupervisar);
+                  const urg = getUrgencyStyle(item.diasParaVencer);
                   const prox = formatProximityChip(item);
                   const isSaving = savingId === item.obra.id;
                   return (
@@ -1094,11 +1167,13 @@ export default function SupervisionPage() {
                               {item.obra.at || item.obra.solicitudPo}
                               {item.obra.obra ? ` · ${item.obra.obra}` : ''}
                             </Typography>
-                            <Chip
-                              label={`${item.diasSinSupervisar}d en campo`}
-                              size="small"
-                              sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700, bgcolor: urg.bg, color: urg.color }}
-                            />
+                            <Tooltip title={formatDeadlineTooltip(item)}>
+                              <Chip
+                                label={urg.label}
+                                size="small"
+                                sx={{ height: 20, fontSize: '0.68rem', fontWeight: 800, bgcolor: urg.bg, color: urg.color }}
+                              />
+                            </Tooltip>
                             <Chip
                               label={prox}
                               size="small"
@@ -1122,9 +1197,15 @@ export default function SupervisionPage() {
                           }
                           sx={{ fontSize: '0.78rem', height: 32, minWidth: 112, borderRadius: 2 }}
                         >
-                          {DAY_META.map((d) => (
-                            <MenuItem key={d.dayIndex} value={d.dayIndex} sx={{ fontSize: '0.82rem' }}>
+                          {schedule.days.map((d) => (
+                            <MenuItem
+                              key={d.dayIndex}
+                              value={d.dayIndex}
+                              disabled={d.isPast}
+                              sx={{ fontSize: '0.82rem' }}
+                            >
                               {d.dayName}
+                              {d.isPast ? ' (Pasado)' : ''}
                             </MenuItem>
                           ))}
                         </Select>
@@ -1614,7 +1695,7 @@ export default function SupervisionPage() {
               >
                 {nearbyResult.withinRadius.map((match) => {
                   const { item } = match;
-                  const urg = getUrgencyStyle(item.diasSinSupervisar);
+                  const urg = getUrgencyStyle(item.diasParaVencer);
                   const isSaving = savingId === item.obra.id;
                   const distBadgeColor =
                     match.distanceKm <= 5
@@ -1678,17 +1759,19 @@ export default function SupervisionPage() {
                               color: distBadgeColor.color,
                             }}
                           />
-                          <Chip
-                            size="small"
-                            label={urg.label}
-                            sx={{
-                              height: 20,
-                              fontSize: '0.66rem',
-                              fontWeight: 800,
-                              bgcolor: urg.bg,
-                              color: urg.color,
-                            }}
-                          />
+                          <Tooltip title={formatDeadlineTooltip(item)}>
+                            <Chip
+                              size="small"
+                              label={urg.label}
+                              sx={{
+                                height: 20,
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                bgcolor: urg.bg,
+                                color: urg.color,
+                              }}
+                            />
+                          </Tooltip>
                         </Stack>
                       </Stack>
 
@@ -1916,31 +1999,36 @@ export default function SupervisionPage() {
                 </Typography>
               </Stack>
               <Typography variant="caption" sx={{ color: '#92400e', display: 'block', mb: 1.5 }}>
-                Se alcanzó el límite de {config.maxPerDay} obras por día. Arrastra o asigna cualquiera a un día, o aumenta el límite en Ajustes.
+                {schedule.days.every((d) => d.isPast || !d.isActiveForAuto)
+                  ? 'No quedan días activos disponibles en esta semana (los días pasados ya vencieron). Avanza a la próxima semana o activa Fin de semana.'
+                  : `Se alcanzó el límite de ${config.maxPerDay} obras por día en los días restantes de la semana. Arrastra o asigna cualquiera a un día disponible, o aumenta el límite en Ajustes.`}
               </Typography>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                {schedule.overflow.map((item) => (
-                  <Chip
-                    key={item.obra.id}
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, item.obra.id)}
-                    onDragEnd={handleDragEnd}
-                    onClick={() =>
-                      setDetailTarget({
-                        item,
-                        dayIndex: null,
-                        dayKey: formatYmd(new Date()),
-                      })
-                    }
-                    label={`${item.obra.at || item.obra.obra} · ${item.obra.municipio || 'Sin mpio.'} (${item.diasSinSupervisar}d)`}
-                    sx={{
-                      bgcolor: '#ffffff',
-                      border: '1px solid #f59e0b',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  />
-                ))}
+                {schedule.overflow.map((item) => {
+                  const urg = getUrgencyStyle(item.diasParaVencer);
+                  return (
+                    <Chip
+                      key={item.obra.id}
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, item.obra.id)}
+                      onDragEnd={handleDragEnd}
+                      onClick={() =>
+                        setDetailTarget({
+                          item,
+                          dayIndex: null,
+                          dayKey: formatYmd(new Date()),
+                        })
+                      }
+                      label={`${item.obra.at || item.obra.obra} · ${item.obra.municipio || 'Sin mpio.'} (${urg.label})`}
+                      sx={{
+                        bgcolor: '#ffffff',
+                        border: `1px solid ${urg.dot}`,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    />
+                  );
+                })}
               </Stack>
             </Paper>
           )}
@@ -1982,13 +2070,13 @@ export default function SupervisionPage() {
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" sx={{ mb: 0.75 }}>
                   <Chip
                     size="small"
-                    label={`${activeDetail.item.diasSinSupervisar} días desde término en campo`}
+                    label={`${getUrgencyStyle(activeDetail.item.diasParaVencer).label} · ${activeDetail.item.diasSinSupervisar}d en campo`}
                     sx={{
                       height: 22,
                       fontSize: '0.72rem',
                       fontWeight: 800,
-                      bgcolor: getUrgencyStyle(activeDetail.item.diasSinSupervisar).bg,
-                      color: getUrgencyStyle(activeDetail.item.diasSinSupervisar).color,
+                      bgcolor: getUrgencyStyle(activeDetail.item.diasParaVencer).bg,
+                      color: getUrgencyStyle(activeDetail.item.diasParaVencer).color,
                     }}
                   />
                   {activeDetail.dayIndex !== null && (
@@ -2065,6 +2153,11 @@ export default function SupervisionPage() {
                     <Typography variant="body2" sx={{ fontWeight: 800, color: '#0f172a', mt: 0.2 }}>
                       {activeDetail.item.obra.fechaTerminoCampo || '-'}
                     </Typography>
+                    {activeDetail.item.fechaLimiteSupervision && (
+                      <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 600, fontSize: '0.68rem', display: 'block', mt: 0.15 }}>
+                        Límite 18d: {formatShortDate(activeDetail.item.fechaLimiteSupervision)}
+                      </Typography>
+                    )}
                   </Box>
                   <Box>
                     <Typography variant="caption" sx={{ color: '#64748b', fontWeight: 700, fontSize: '0.68rem' }}>
@@ -2124,12 +2217,13 @@ export default function SupervisionPage() {
                       gap: 0.75,
                     }}
                   >
-                    {DAY_META.map((d) => {
+                    {schedule.days.map((d) => {
                       const selected = activeDetail.dayIndex === d.dayIndex;
                       return (
                         <Button
                           key={d.dayIndex}
                           size="small"
+                          disabled={d.isPast}
                           variant={selected ? 'contained' : 'outlined'}
                           onClick={() => moveObraToDay(activeDetail.item.obra.id, d.dayIndex)}
                           sx={{

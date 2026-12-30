@@ -28,6 +28,9 @@ export const DAY_META: Array<{
   { dayIndex: 6, dayName: 'Domingo', shortName: 'Dom', color: '#64748b', isWeekend: true },
 ];
 
+/** Plazo máximo (en días naturales desde fechaTerminoCampo) para supervisar una obra */
+export const SUPERVISION_DEADLINE_DAYS = 18;
+
 export const DEFAULT_SUPERVISION_CONFIG: SupervisionConfig = {
   activeDays: [0, 1, 2, 3, 4], // Regularmente Lunes a Viernes
   radiusKm: 25,
@@ -166,7 +169,7 @@ export function computeProximity(
   return { km: Number.POSITIVE_INFINITY, source: null };
 }
 
-/** Calcula días transcurridos desde fechaTerminoCampo */
+/** Calcula días naturales transcurridos desde fechaTerminoCampo */
 export function calculateDiasSinSupervisar(obra: Obra, today: Date): number {
   const campoDate = parseLocalDate(obra.fechaTerminoCampo);
   if (!campoDate) return 0;
@@ -175,16 +178,34 @@ export function calculateDiasSinSupervisar(obra: Obra, today: Date): number {
   return Math.max(0, diff);
 }
 
-function getUrgencyLevel(diasSinSupervisar: number): UrgencyLevel {
-  if (diasSinSupervisar >= 15) return 'CRITICA';
-  if (diasSinSupervisar >= 7) return 'ALTA';
+/** Calcula la fecha límite de supervisión (fechaTerminoCampo + 18 días naturales) */
+export function calculateFechaLimiteSupervision(obra: Obra): string | null {
+  const campoDate = parseLocalDate(obra.fechaTerminoCampo);
+  if (!campoDate) return null;
+  const limitDate = new Date(
+    campoDate.getFullYear(),
+    campoDate.getMonth(),
+    campoDate.getDate() + SUPERVISION_DEADLINE_DAYS,
+  );
+  return formatYmd(limitDate);
+}
+
+/**
+ * Nivel de urgencia respecto al límite de 18 días naturales:
+ * - CRITICA: vencida, vence hoy o faltan <= 3 días (diasSinSupervisar >= 15)
+ * - ALTA: faltan 4 a 7 días (diasSinSupervisar 11 a 14)
+ * - NORMAL: faltan más de 7 días (diasSinSupervisar <= 10)
+ */
+function getUrgencyLevel(diasParaVencer: number): UrgencyLevel {
+  if (diasParaVencer <= 3) return 'CRITICA';
+  if (diasParaVencer <= 7) return 'ALTA';
   return 'NORMAL';
 }
 
 function comparePriority(a: SupervisionObraItem, b: SupervisionObraItem): number {
-  // Primero las que llevan MÁS días terminadas en campo sin supervisar
-  if (a.diasSinSupervisar !== b.diasSinSupervisar) {
-    return b.diasSinSupervisar - a.diasSinSupervisar;
+  // Prioridad estricta: primero las más vencidas o próximas a vencer el límite de 18 días
+  if (a.diasParaVencer !== b.diasParaVencer) {
+    return a.diasParaVencer - b.diasParaVencer;
   }
   return (a.obra.at || a.obra.solicitudPo || '').localeCompare(
     b.obra.at || b.obra.solicitudPo || '',
@@ -364,11 +385,13 @@ export function buildWeeklySupervisionSchedule(
     return hasTerminoCampo;
   });
 
-  // 2. Enriquecer con coordenadas, días desde término en campo y urgencia
+  // 2. Enriquecer con coordenadas, días desde término en campo, días para vencer (18d naturales) y urgencia
   const allCandidates: SupervisionObraItem[] = eligibleObras
     .map((obra) => {
       const coords = parseValidCoords(obra);
       const diasSinSupervisar = calculateDiasSinSupervisar(obra, referenceDate);
+      const diasParaVencer = SUPERVISION_DEADLINE_DAYS - diasSinSupervisar;
+      const fechaLimiteSupervision = calculateFechaLimiteSupervision(obra);
 
       return {
         obra,
@@ -376,7 +399,9 @@ export function buildWeeklySupervisionSchedule(
         lng: coords.lng,
         hasGps: coords.hasGps,
         diasSinSupervisar,
-        urgency: getUrgencyLevel(diasSinSupervisar),
+        diasParaVencer,
+        fechaLimiteSupervision,
+        urgency: getUrgencyLevel(diasParaVencer),
         stopOrder: 0,
         distanceFromPrevKm: null,
         distanceSource: null,
@@ -385,17 +410,25 @@ export function buildWeeklySupervisionSchedule(
     })
     .sort(comparePriority);
 
-  // 3. Inicializar los 7 días (Lunes a Domingo)
+  // 3. Inicializar los 7 días (Lunes a Domingo) e identificar días pasados (dayKey < todayKey)
   const buckets: Map<DayOfWeekIndex, SupervisionObraItem[]> = new Map();
+  const dayKeyByIndex: Map<DayOfWeekIndex, string> = new Map();
   for (const meta of DAY_META) {
     buckets.set(meta.dayIndex, []);
+    const dayDate = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + meta.dayIndex);
+    dayKeyByIndex.set(meta.dayIndex, formatYmd(dayDate));
   }
+  const isPastDay = (dayIndex: DayOfWeekIndex): boolean => {
+    const key = dayKeyByIndex.get(dayIndex);
+    return Boolean(key && key < todayKey);
+  };
 
-  // 4. Colocar primero las obras movidas manualmente en esta semana
+  // 4. Colocar primero las obras movidas manualmente SOLO si el día destino aún no ha pasado;
+  //    si el día ya pasó, la obra se recorre automáticamente a hoy en adelante.
   const unassigned: SupervisionObraItem[] = [];
   for (const item of allCandidates) {
     const overrideDay = manualOverrides[item.obra.id];
-    if (overrideDay !== undefined && buckets.has(overrideDay)) {
+    if (overrideDay !== undefined && buckets.has(overrideDay) && !isPastDay(overrideDay)) {
       buckets.get(overrideDay)!.push({ ...item, isManualOverride: true });
     } else {
       unassigned.push(item);
@@ -405,7 +438,10 @@ export function buildWeeklySupervisionSchedule(
   const activeDaySet = new Set<DayOfWeekIndex>(
     config.activeDays.length > 0 ? config.activeDays : [0, 1, 2, 3, 4],
   );
-  const orderedActiveDays = DAY_META.map((m) => m.dayIndex).filter((d) => activeDaySet.has(d));
+  // Excluir días pasados para que toda obra pendiente se recorra automáticamente de HOY en adelante
+  const orderedActiveDays = DAY_META.map((m) => m.dayIndex).filter(
+    (d) => activeDaySet.has(d) && !isPastDay(d),
+  );
   const maxPerDay = Math.max(1, config.maxPerDay);
   const radiusKm = Math.max(1, config.radiusKm);
 
@@ -424,7 +460,14 @@ export function buildWeeklySupervisionSchedule(
       for (let i = 0; i < unassigned.length; i++) {
         const prox = distanceToGroup(unassigned[i], bucket);
         if (prox.km <= radiusKm) {
-          const bonus = unassigned[i].urgency === 'CRITICA' ? -2 : 0;
+          const bonus =
+            unassigned[i].diasParaVencer <= 0
+              ? -6
+              : unassigned[i].diasParaVencer <= 3
+                ? -3
+                : unassigned[i].diasParaVencer <= 7
+                  ? -1
+                  : 0;
           if (prox.km + bonus < bestScore) {
             bestScore = prox.km + bonus;
             bestIdx = i;
@@ -462,7 +505,14 @@ export function buildWeeklySupervisionSchedule(
         const candidate = clusterPool[i];
         const prox = distanceToGroup(candidate, group);
         if (prox.km <= radiusKm) {
-          const urgencyBonus = candidate.urgency === 'CRITICA' ? -2 : candidate.urgency === 'ALTA' ? -0.8 : 0;
+          const urgencyBonus =
+            candidate.diasParaVencer <= 0
+              ? -6
+              : candidate.diasParaVencer <= 3
+                ? -3
+                : candidate.diasParaVencer <= 7
+                  ? -1
+                  : 0;
           const score = prox.km + urgencyBonus;
           if (score < bestScore) {
             bestScore = score;
@@ -542,11 +592,14 @@ export function buildWeeklySupervisionSchedule(
     naturalClusters.splice(splitIdx, 1, firstHalf, secondHalf);
   }
 
-  // 5e. Ordenar clusters por mayor rezago en campo para asignar primero a Lunes -> Martes -> ...
+  // 5e. Ordenar clusters por mayor prioridad (menor diasParaVencer primero) para asignar desde HOY en adelante
   naturalClusters.sort((gA, gB) => {
-    const maxA = Math.max(...gA.map((i) => i.diasSinSupervisar));
-    const maxB = Math.max(...gB.map((i) => i.diasSinSupervisar));
-    if (maxA !== maxB) return maxB - maxA;
+    const minA = Math.min(...gA.map((i) => i.diasParaVencer));
+    const minB = Math.min(...gB.map((i) => i.diasParaVencer));
+    if (minA !== minB) return minA - minB;
+    const critA = gA.filter((i) => i.diasParaVencer <= 3).length;
+    const critB = gB.filter((i) => i.diasParaVencer <= 3).length;
+    if (critA !== critB) return critB - critA;
     return gB.length - gA.length;
   });
 
@@ -614,8 +667,9 @@ export function buildWeeklySupervisionSchedule(
       dateDisplay: `${dayDate.getDate()} ${SHORT_MONTHS[dayDate.getMonth()]}`,
       color: meta.color,
       isWeekend: meta.isWeekend,
-      isActiveForAuto: activeDaySet.has(meta.dayIndex),
+      isActiveForAuto: activeDaySet.has(meta.dayIndex) && !isPastDay(meta.dayIndex),
       isToday: dayKey === todayKey,
+      isPast: isPastDay(meta.dayIndex),
       items: ordered,
       totalKm: dayKm,
       clusterLabel: buildClusterLabel(ordered),
