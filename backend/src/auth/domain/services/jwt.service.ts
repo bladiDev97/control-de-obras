@@ -17,7 +17,7 @@ export class JwtService {
 
   constructor() {
     this.secret = (process.env.JWT_SECRET || 'dev-local-jwt-secret-change-me') as jwt.Secret;
-    this.expiresIn = (process.env.JWT_EXPIRES_IN || '12h') as jwt.SignOptions['expiresIn'];
+    this.expiresIn = (process.env.JWT_EXPIRES_IN || '24h') as jwt.SignOptions['expiresIn'];
   }
 
   public sign(payload: ITokenPayload): string {

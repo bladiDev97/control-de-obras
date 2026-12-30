@@ -18,7 +18,7 @@ Implementado end-to-end (backend + frontend) en la rama `zones` (trabajo local).
 
 ## Qué falta implementar
 - [ ] Pruebas end-to-end en entorno local con creación de Zona Morelia, creación de `USUARIO_ZONA` para Morelia y verificación de aislamiento de obras y consecutivos entre zonas.
-- [ ] Refresh Tokens o renovación silenciosa antes de expirar las 12h del JWT.
+- [ ] Refresh Tokens o renovación silenciosa antes de expirar las 24h del JWT (duración actual por defecto: `24h` en `JwtService`).
 - [ ] Opción de cambio de propia contraseña desde el menú de perfil.
 
 ## Decisiones pendientes
