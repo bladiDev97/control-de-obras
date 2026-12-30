@@ -977,10 +977,6 @@ export default function ObrasPage() {
 
   return (
     <div>
-      <h1 className="page-title">
-        <span>⚡ Control de Obras</span>
-      </h1>
-
       {loading ? (
         <Typography>Cargando obras...</Typography>
       ) : (
