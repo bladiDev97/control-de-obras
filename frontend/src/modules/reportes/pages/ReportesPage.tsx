@@ -626,8 +626,6 @@ export default function ReportesPage() {
 
   return (
     <div>
-      <h1 className="page-title">Módulo de Reportes</h1>
-
       {/* Tabs Selector for Separation */}
       <Tabs
         value={activeTab}

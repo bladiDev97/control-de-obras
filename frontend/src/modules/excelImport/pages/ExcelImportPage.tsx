@@ -349,7 +349,6 @@ export default function ExcelImportPage() {
                   📁 Reporte SIAD PLUS
                 </Typography>
                 <Typography variant="body2" color="textSecondary" sx={{ minHeight: '44px' }}>
-                  Carga general de obras principales. Lee columnas obligatorias como Solicitud/PO, Año, AT, Tipo de Obra, etc., y crea las obras en el sistema.
                 </Typography>
               </Box>
 
@@ -450,7 +449,6 @@ export default function ExcelImportPage() {
                   Reporte SENASOL
                 </Typography>
                 <Typography variant="body2" color="textSecondary" sx={{ minHeight: '44px' }}>
-                  Actualización de pagos y días de obra. Asigna Días SSEEBRA (Nuevo = 28 días, en blanco = 9 días) y la Fecha de Pago desde la columna "RECIBIO PAGO".
                 </Typography>
               </Box>
 

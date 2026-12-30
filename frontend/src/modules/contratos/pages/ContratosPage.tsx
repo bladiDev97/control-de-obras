@@ -307,65 +307,73 @@ export default function ContratosPage() {
     },
   ];
 
+  const openNewContratoDialog = () => {
+    setUploadOpen(true);
+    setErrorMsg('');
+    setFormNumeroContrato('');
+    setFormContratista('');
+    setFormDireccion('');
+    setFormResidenteObra('');
+    setFormFechaInicio('');
+    setFormFechaFin('');
+    setFormLicitacion('');
+    setFormMontoAutorizado(0);
+    setFormPorcentajeAmpliacion(30);
+    setFormPorcentajeAmpliacionTiempo(15);
+    setFormCorreos(['']);
+    setIsEditMode(false);
+    setLocalConceptsList(CONCEPTOS_PREDEFINIDOS);
+    setConceptFormValues(() => {
+      const initial: any = {};
+      CONCEPTOS_PREDEFINIDOS.forEach((c) => {
+        initial[c] = { cantidad: 0, costoUnitario: 0, manoDeObra: 0 };
+      });
+      return initial;
+    });
+  };
+
+  const registrarContratoButton = (
+    <Box sx={{ display: 'flex', justifyContent: 'flex-end', width: { xs: '100%', md: 'auto' }, ml: { md: 'auto' } }}>
+      <Button
+        variant="contained"
+        size="small"
+        startIcon={<AddIcon />}
+        onClick={openNewContratoDialog}
+        sx={{
+          borderRadius: '10px',
+          textTransform: 'none',
+          fontWeight: 'bold',
+          px: 2.2,
+          height: 38,
+          whiteSpace: 'nowrap',
+          backgroundColor: 'var(--color-primary)',
+          '&:hover': { backgroundColor: 'var(--color-secondary)' },
+        }}
+      >
+        Registrar Contrato
+      </Button>
+    </Box>
+  );
+
   return (
     <div>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <h1 className="page-title" style={{ margin: 0 }}>Control Financiero de Contratos</h1>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => {
-            setUploadOpen(true);
-            setErrorMsg('');
-            // Reset form fields
-            setFormNumeroContrato('');
-            setFormContratista('');
-            setFormDireccion('');
-            setFormResidenteObra('');
-            setFormFechaInicio('');
-            setFormFechaFin('');
-            setFormLicitacion('');
-            setFormMontoAutorizado(0);
-            setFormPorcentajeAmpliacion(30);
-            setFormPorcentajeAmpliacionTiempo(15);
-            setFormCorreos(['']);
-            setIsEditMode(false);
-            setLocalConceptsList(CONCEPTOS_PREDEFINIDOS);
-            setConceptFormValues(() => {
-              const initial: any = {};
-              CONCEPTOS_PREDEFINIDOS.forEach(c => {
-                initial[c] = { cantidad: 0, costoUnitario: 0, manoDeObra: 0 };
-              });
-              return initial;
-            });
-          }}
-          sx={{
-            borderRadius: '12px',
-            textTransform: 'none',
-            fontWeight: 'bold',
-            px: 3,
-            py: 1.2,
-            backgroundColor: 'var(--color-primary)',
-            '&:hover': { backgroundColor: 'var(--color-secondary)' },
-          }}
-        >
-          Registrar Contrato
-        </Button>
-      </Box>
-
       <Card className="card" sx={{ mb: 4 }}>
         <CardContent sx={{ p: 1 }}>
           <Typography variant="h6" sx={{ color: 'var(--color-secondary)', display: 'flex', alignItems: 'center', gap: 1, mb: 1, mt: 1, px: 2 }}>
-            <AccountBalanceWalletIcon /> Resumen de Contratos Activos
+            <AccountBalanceWalletIcon /> Control de Contratos
           </Typography>
           <Typography variant="body2" sx={{ color: 'var(--color-text-light)', mb: 3, px: 2 }}>
-            Gestiona los catálogos de conceptos contratados, montos autorizados, ampliaciones y estado financiero general de las obras.
+            Gestiona de contratos y asigna mano de obra
           </Typography>
 
           {loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
           ) : (
-            <ReusableTable columns={tableColumns} rows={contratos} />
+            <ReusableTable
+              columns={tableColumns}
+              rows={contratos}
+              toolbarExtra={registrarContratoButton}
+            />
           )}
         </CardContent>
       </Card>
@@ -482,7 +490,7 @@ export default function ContratosPage() {
                   onChange={(e) => setFormResidenteObra(e.target.value)}
                 />
               </Grid>
-              
+
               <Grid item xs={12}>
                 <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 'bold' }}>Correos de Contacto</Typography>
                 {formCorreos.map((correo, index) => (
@@ -589,10 +597,10 @@ export default function ContratosPage() {
                   const isSuministro = concept === 'SUMINISTRO DE MATERIALES';
                   const isEven = idx % 2 === 0;
                   return (
-                    <TableRow 
-                      key={concept} 
+                    <TableRow
+                      key={concept}
                       hover
-                      sx={{ 
+                      sx={{
                         backgroundColor: isEven ? '#f8fafc' : '#ffffff',
                         '&:hover': { backgroundColor: '#f0fdf4 !important' }
                       }}
@@ -603,10 +611,10 @@ export default function ContratosPage() {
                           type="number"
                           size="small"
                           placeholder="0"
-                          inputProps={{ 
-                            min: 0, 
+                          inputProps={{
+                            min: 0,
                             step: 'any',
-                            style: { textAlign: 'center', fontWeight: 'bold' } 
+                            style: { textAlign: 'center', fontWeight: 'bold' }
                           }}
                           value={values.cantidad || ''}
                           onChange={(e) => {
@@ -627,10 +635,10 @@ export default function ContratosPage() {
                           InputProps={{
                             startAdornment: <InputAdornment position="start">$</InputAdornment>,
                           }}
-                          inputProps={{ 
-                            min: 0, 
+                          inputProps={{
+                            min: 0,
                             step: 'any',
-                            style: { textAlign: 'right' } 
+                            style: { textAlign: 'right' }
                           }}
                           value={values.costoUnitario || ''}
                           onChange={(e) => {
@@ -654,10 +662,10 @@ export default function ContratosPage() {
                             InputProps={{
                               startAdornment: <InputAdornment position="start">$</InputAdornment>,
                             }}
-                            inputProps={{ 
-                              min: 0, 
+                            inputProps={{
+                              min: 0,
                               step: 'any',
-                              style: { textAlign: 'right' } 
+                              style: { textAlign: 'right' }
                             }}
                             value={values.manoDeObra || ''}
                             onChange={(e) => {
@@ -723,20 +731,20 @@ export default function ContratosPage() {
           </Box>
         </DialogContent>
         <DialogActions sx={{ p: 2, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 1 }}>
-          <Button 
-            variant="outlined" 
+          <Button
+            variant="outlined"
             onClick={() => {
               setLocalConceptsList(backupConceptsList);
               setConceptFormValues(backupConceptFormValues);
               setConceptsOpen(false);
-            }} 
+            }}
             sx={{ borderRadius: '8px', textTransform: 'none' }}
           >
             Cancelar
           </Button>
-          <Button 
-            variant="contained" 
-            onClick={() => setConceptsOpen(false)} 
+          <Button
+            variant="contained"
+            onClick={() => setConceptsOpen(false)}
             sx={{ backgroundColor: 'var(--color-primary)', borderRadius: '8px', textTransform: 'none' }}
           >
             Confirmar Conceptos
@@ -750,8 +758,8 @@ export default function ContratosPage() {
 function CloseIcon() {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 0 24 24" width="24px" fill="currentColor">
-      <path d="M0 0h24v24H0V0z" fill="none"/>
-      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"/>
+      <path d="M0 0h24v24H0V0z" fill="none" />
+      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z" />
     </svg>
   );
 }

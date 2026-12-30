@@ -1022,7 +1022,7 @@ export default function SupervisionPage() {
               )}
             </Stack>
             <Typography variant="caption" sx={{ color: '#64748b', display: 'block', mt: 0.35 }}>
-              Obras con fecha de término en campo y sin supervisión · Arrastra una obra a otro día o haz clic para ver detalles.
+              Obras pendientes de supervisión
             </Typography>
           </Box>
 
@@ -1111,15 +1111,15 @@ export default function SupervisionPage() {
                   fontSize: '0.78rem',
                   ...(showWeekend
                     ? {
-                        bgcolor: '#0891b2',
-                        color: '#ffffff',
-                        '&:hover': { bgcolor: '#0e7490' },
-                      }
+                      bgcolor: '#0891b2',
+                      color: '#ffffff',
+                      '&:hover': { bgcolor: '#0e7490' },
+                    }
                     : {
-                        borderColor: '#cbd5e1',
-                        color: '#334155',
-                        '&:hover': { borderColor: '#0891b2', color: '#0891b2' },
-                      }),
+                      borderColor: '#cbd5e1',
+                      color: '#334155',
+                      '&:hover': { borderColor: '#0891b2', color: '#0891b2' },
+                    }),
                 }}
               >
                 {showWeekend ? 'Fin de semana: Sí' : 'Fin de semana: No'}
@@ -1948,15 +1948,15 @@ export default function SupervisionPage() {
                             fontSize: '0.75rem',
                             ...(selected
                               ? {
-                                  bgcolor: d.color,
-                                  color: '#ffffff',
-                                  '&:hover': { bgcolor: d.color },
-                                }
+                                bgcolor: d.color,
+                                color: '#ffffff',
+                                '&:hover': { bgcolor: d.color },
+                              }
                               : {
-                                  borderColor: '#e2e8f0',
-                                  color: '#475569',
-                                  '&:hover': { borderColor: d.color, color: d.color, bgcolor: `${d.color}0D` },
-                                }),
+                                borderColor: '#e2e8f0',
+                                color: '#475569',
+                                '&:hover': { borderColor: d.color, color: d.color, bgcolor: `${d.color}0D` },
+                              }),
                           }}
                         >
                           {d.shortName}

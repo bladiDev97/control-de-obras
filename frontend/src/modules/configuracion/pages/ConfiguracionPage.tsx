@@ -530,7 +530,7 @@ export const ConfiguracionPage: React.FC = () => {
               sx={{ fontWeight: 'bold', color: '#0f172a', display: 'flex', alignItems: 'center', gap: 1 }}
             >
               <TelegramIcon sx={{ color: '#0088cc' }} />
-              Servicio de Notificaciones (Telegram — Gratuito)
+              Conexión al Servicio de Notificaciones
             </Typography>
             <Chip
               size="small"

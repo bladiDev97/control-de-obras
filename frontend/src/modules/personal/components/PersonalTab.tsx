@@ -332,7 +332,7 @@ export const PersonalTab: React.FC = () => {
       <Card className="card" sx={{ mb: 4 }}>
         <CardContent sx={{ p: 3 }}>
           <Typography variant="body2" sx={{ color: 'var(--color-text-light)', mb: 3 }}>
-            Administra el catálogo de personal de la Comisión Federal de Electricidad asignados a la supervisión, administración y control de obras.
+            Registra el personal de tu zona.
           </Typography>
 
           {loading ? (

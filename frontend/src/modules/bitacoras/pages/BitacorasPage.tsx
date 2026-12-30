@@ -72,7 +72,7 @@ export default function BitacorasPage() {
     if (!dateStr) return '';
     const cleanStr = dateStr.split(' ')[0].trim();
     if (cleanStr.includes('-') && cleanStr.split('-')[0].length === 4) return cleanStr;
-    
+
     let parts = cleanStr.includes('-') ? cleanStr.split('-') : cleanStr.split('/');
     if (parts.length === 3) {
       if (parts[2].length === 4) {
@@ -407,10 +407,10 @@ export default function BitacorasPage() {
                 lineHeight: 1.2,
               }}
             >
-              Bitácoras Oficiales de Obra
+              Bitácorasde Obra
             </Typography>
             <Typography variant="body2" sx={{ color: 'var(--color-text-light, #6b7280)', mt: 0.3 }}>
-              Generación de formatos reglamentarios CFE con sincronización automática de estimaciones
+              Generación de bitacoras de obra
             </Typography>
           </div>
         </Box>
