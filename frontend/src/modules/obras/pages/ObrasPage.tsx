@@ -1095,17 +1095,27 @@ export default function ObrasPage() {
 
           <div style={{ display: 'flex', gap: '16px' }}>
             <TextField
-              label="Coordenada X (Longitud)"
+              label="Latitud (Y)"
               size="small"
-              value={assignForm.coordenadaX}
-              onChange={(e) => setAssignForm({ ...assignForm, coordenadaX: e.target.value })}
+              placeholder="Ej. 19.5142"
+              value={assignForm.coordenadaY}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const pair = raw.match(/^\s*(-?\d{1,3}\.\d+)\s*[,;\s]+\s*(-?\d{1,3}\.\d+)\s*$/);
+                if (pair) {
+                  setAssignForm({ ...assignForm, coordenadaY: pair[1], coordenadaX: pair[2] });
+                } else {
+                  setAssignForm({ ...assignForm, coordenadaY: raw });
+                }
+              }}
               fullWidth
             />
             <TextField
-              label="Coordenada Y (Latitud)"
+              label="Longitud (X)"
               size="small"
-              value={assignForm.coordenadaY}
-              onChange={(e) => setAssignForm({ ...assignForm, coordenadaY: e.target.value })}
+              placeholder="Ej. -101.6091"
+              value={assignForm.coordenadaX}
+              onChange={(e) => setAssignForm({ ...assignForm, coordenadaX: e.target.value })}
               fullWidth
             />
           </div>
@@ -2467,17 +2477,27 @@ export default function ObrasPage() {
 
           <div style={{ display: 'flex', gap: '16px' }}>
             <TextField
-              label="Coordenada X"
+              label="Latitud (Y)"
               size="small"
-              value={editForm.coordenadaX}
-              onChange={(e) => setEditForm({ ...editForm, coordenadaX: e.target.value })}
+              placeholder="Ej. 19.5142"
+              value={editForm.coordenadaY}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const pair = raw.match(/^\s*(-?\d{1,3}\.\d+)\s*[,;\s]+\s*(-?\d{1,3}\.\d+)\s*$/);
+                if (pair) {
+                  setEditForm({ ...editForm, coordenadaY: pair[1], coordenadaX: pair[2] });
+                } else {
+                  setEditForm({ ...editForm, coordenadaY: raw });
+                }
+              }}
               fullWidth
             />
             <TextField
-              label="Coordenada Y"
+              label="Longitud (X)"
               size="small"
-              value={editForm.coordenadaY}
-              onChange={(e) => setEditForm({ ...editForm, coordenadaY: e.target.value })}
+              placeholder="Ej. -101.6091"
+              value={editForm.coordenadaX}
+              onChange={(e) => setEditForm({ ...editForm, coordenadaX: e.target.value })}
               fullWidth
             />
           </div>
