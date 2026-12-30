@@ -8,6 +8,7 @@ export interface AuthUser {
   zonaNombre?: string;
   tenantKey: string;
   activo: boolean;
+  permiteRegla19d?: boolean;
 }
 
 export interface LoginPayload {
@@ -27,6 +28,7 @@ export interface CreateUserPayload {
   role: UserRole;
   zonaId?: string;
   activo?: boolean;
+  permiteRegla19d?: boolean;
 }
 
 export interface UpdateUserPayload {
@@ -35,4 +37,5 @@ export interface UpdateUserPayload {
   role?: UserRole;
   zonaId?: string;
   activo?: boolean;
+  permiteRegla19d?: boolean;
 }

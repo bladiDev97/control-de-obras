@@ -14,6 +14,7 @@ export interface IUser extends IGenericEntity {
   zonaNombre?: string;
   tenantKey?: string;
   activo: boolean;
+  permiteRegla19d?: boolean;
 
   // Legacy optional fields
   userName?: string;

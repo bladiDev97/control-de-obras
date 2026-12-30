@@ -30,4 +30,9 @@ export class CreateUserDto {
   @IsBoolean()
   @IsOptional()
   activo?: boolean;
+
+  @ApiPropertyOptional({ example: false, default: false, description: 'Permite mostrar y activar el botón Regla +19d en Conciliaciones de Obra' })
+  @IsBoolean()
+  @IsOptional()
+  permiteRegla19d?: boolean;
 }

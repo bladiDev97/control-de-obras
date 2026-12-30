@@ -37,6 +37,7 @@ import { AvisoSuspensionTab } from '../components/AvisoSuspensionTab';
 import { AvisoSuspensionMtTab } from '../components/AvisoSuspensionMtTab';
 import { EtiquetasTab } from '../components/EtiquetasTab';
 import { useEtiquetas } from '../hooks/useEtiquetas';
+import { useAuth } from '../../auth/context/AuthContext';
 import {
   getFechaConciliacion,
   getLocalTodayIso,
@@ -44,6 +45,8 @@ import {
 } from '../utils/reportesUtils';
 
 export default function ReportesPage() {
+  const { user } = useAuth();
+  const puedeUsarRegla19d = user?.role === 'SUPER_ADMIN' || Boolean(user?.permiteRegla19d);
   const [obras, setObras] = useState<Obra[]>([]);
   const [contratos, setContratos] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -57,8 +60,9 @@ export default function ReportesPage() {
   // Tab State
   const [activeTab, setActiveTab] = useState<'asignacion' | 'conciliacion' | 'suspension' | 'suspensionMt' | 'etiquetas'>('asignacion');
 
-  // Custom signature configuration states
-  const [usarReglaConciliacion, setUsarReglaConciliacion] = useState(true);
+  // Custom signature configuration states (Regla +19d inicia APAGADA por defecto)
+  const [usarReglaConciliacion, setUsarReglaConciliacion] = useState(false);
+  const reglaConciliacionActiva = puedeUsarRegla19d && usarReglaConciliacion;
   const [incluirFirmaDigital, setIncluirFirmaDigital] = useState(true);
   const [supervisorNombre, setSupervisorNombre] = useState('MARCOS BLADIMIR ROMERO PÉREZ');
   const [supervisorRpe, setSupervisorRpe] = useState('9NGB3');
@@ -258,7 +262,7 @@ export default function ReportesPage() {
       const printWindow = window.open('', '_blank');
       if (!printWindow) return;
 
-      const fechaConciliacion = getFechaConciliacion(detail.fechaCapitalizacion, detail.fechaFinConstruccion, usarReglaConciliacion);
+      const fechaConciliacion = getFechaConciliacion(detail.fechaCapitalizacion, detail.fechaFinConstruccion, reglaConciliacionActiva);
       const fechaConciliacionText = formatLongDate(fechaConciliacion || detail.fechaCapitalizacion);
       const dateText = type === 'oficio'
         ? formatLongDate(detail.fechaAsignacion)
@@ -660,41 +664,43 @@ export default function ReportesPage() {
             
             {activeTab === 'conciliacion' && (
               <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Button
-                  size="small"
-                  onClick={() => setUsarReglaConciliacion(!usarReglaConciliacion)}
-                  title={usarReglaConciliacion ? 'Regla +19d Activada (Clic para usar Fecha de Hoy)' : 'Regla +19d Desactivada (Clic para activar)'}
-                  sx={{
-                    height: 32,
-                    px: 1.5,
-                    borderRadius: '20px',
-                    border: '1px solid #cbd5e1 !important',
-                    backgroundColor: '#ffffff !important',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 1,
-                    cursor: 'pointer',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.06) !important',
-                    '&:hover': {
-                      backgroundColor: '#f8fafc !important',
-                      borderColor: '#94a3b8 !important',
-                    },
-                  }}
-                >
-                  <Box
+                {puedeUsarRegla19d && (
+                  <Button
+                    size="small"
+                    onClick={() => setUsarReglaConciliacion(!usarReglaConciliacion)}
+                    title={reglaConciliacionActiva ? 'Regla +19d Activada (Clic para usar Fecha de Hoy)' : 'Fecha de Hoy Activada (Clic para activar Regla +19d)'}
                     sx={{
-                      width: 9,
-                      height: 9,
-                      borderRadius: '50%',
-                      backgroundColor: usarReglaConciliacion ? '#22c55e' : '#ef4444',
-                      boxShadow: usarReglaConciliacion ? '0 0 6px rgba(34, 197, 94, 0.7)' : '0 0 6px rgba(239, 68, 68, 0.7)',
-                      transition: 'all 0.2s ease',
+                      height: 32,
+                      px: 1.5,
+                      borderRadius: '20px',
+                      border: '1px solid #cbd5e1 !important',
+                      backgroundColor: '#ffffff !important',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 1,
+                      cursor: 'pointer',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.06) !important',
+                      '&:hover': {
+                        backgroundColor: '#f8fafc !important',
+                        borderColor: '#94a3b8 !important',
+                      },
                     }}
-                  />
-                  <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.76rem', color: '#334155' }}>
-                    Regla +19d
-                  </Typography>
-                </Button>
+                  >
+                    <Box
+                      sx={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: '50%',
+                        backgroundColor: reglaConciliacionActiva ? '#22c55e' : '#ef4444',
+                        boxShadow: reglaConciliacionActiva ? '0 0 6px rgba(34, 197, 94, 0.7)' : '0 0 6px rgba(239, 68, 68, 0.7)',
+                        transition: 'all 0.2s ease',
+                      }}
+                    />
+                    <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.76rem', color: '#334155' }}>
+                      Regla +19d
+                    </Typography>
+                  </Button>
+                )}
                 <FormControlLabel
                   control={
                     <Switch
@@ -803,7 +809,8 @@ export default function ReportesPage() {
           setIncluirFirmaDigital={setIncluirFirmaDigital}
           supervisorFirmaUrl={supervisorFirmaUrl}
           adminFirmaUrl={adminFirmaUrl}
-          usarReglaFecha={usarReglaConciliacion}
+          puedeUsarRegla19d={puedeUsarRegla19d}
+          usarReglaFecha={reglaConciliacionActiva}
           setUsarReglaFecha={setUsarReglaConciliacion}
         />
       )}

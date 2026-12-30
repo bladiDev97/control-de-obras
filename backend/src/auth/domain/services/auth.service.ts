@@ -95,6 +95,8 @@ export class AuthService implements OnModuleInit {
       zonaNombre: user.zonaNombre,
       tenantKey: user.tenantKey || LEGACY_DEFAULT_TENANT_KEY,
       activo: user.activo !== false,
+      permiteRegla19d:
+        user.role === UserRole.SUPER_ADMIN ? true : Boolean(user.permiteRegla19d),
     };
   }
 
@@ -215,6 +217,8 @@ export class AuthService implements OnModuleInit {
       zonaNombre,
       tenantKey,
       activo: dto.activo !== undefined ? dto.activo : true,
+      permiteRegla19d:
+        dto.role === UserRole.SUPER_ADMIN ? true : Boolean(dto.permiteRegla19d),
     });
     JwtAuthGuard.invalidateUserCache(normalizedEmail);
 
@@ -268,6 +272,12 @@ export class AuthService implements OnModuleInit {
       zonaNombre,
       tenantKey,
       activo: dto.activo !== undefined ? dto.activo : existing.activo,
+      permiteRegla19d:
+        nextRole === UserRole.SUPER_ADMIN
+          ? true
+          : dto.permiteRegla19d !== undefined
+            ? Boolean(dto.permiteRegla19d)
+            : Boolean(existing.permiteRegla19d),
     };
 
     if (dto.password && dto.password.trim().length >= 6) {

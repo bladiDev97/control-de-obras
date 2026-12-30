@@ -8,6 +8,7 @@ export interface IAuthUserView {
   zonaNombre?: string;
   tenantKey: string;
   activo: boolean;
+  permiteRegla19d: boolean;
 }
 
 export interface IAccessToken {

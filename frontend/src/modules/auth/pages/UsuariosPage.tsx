@@ -43,6 +43,7 @@ interface UserFormState {
   role: UserRole;
   zonaId: string;
   activo: boolean;
+  permiteRegla19d: boolean;
 }
 
 const emptyForm: UserFormState = {
@@ -52,6 +53,7 @@ const emptyForm: UserFormState = {
   role: 'USUARIO_ZONA',
   zonaId: '',
   activo: true,
+  permiteRegla19d: false,
 };
 
 export default function UsuariosPage() {
@@ -102,6 +104,7 @@ export default function UsuariosPage() {
       role: u.role,
       zonaId: u.zonaId || '',
       activo: u.activo !== false,
+      permiteRegla19d: u.role === 'SUPER_ADMIN' ? true : Boolean(u.permiteRegla19d),
     });
     setError(null);
     setModalOpen(true);
@@ -128,12 +131,15 @@ export default function UsuariosPage() {
 
     setSaving(true);
     try {
+      const effectivePermiteRegla19d =
+        form.role === 'SUPER_ADMIN' ? true : Boolean(form.permiteRegla19d);
       if (editingEmail) {
         await authService.updateUser(editingEmail, {
           nombre: form.nombre.trim(),
           role: form.role,
           zonaId: form.zonaId || undefined,
           activo: form.activo,
+          permiteRegla19d: effectivePermiteRegla19d,
           password: form.password.trim() ? form.password : undefined,
         });
         setSuccessMsg(`Usuario ${editingEmail} actualizado correctamente.`);
@@ -145,6 +151,7 @@ export default function UsuariosPage() {
           role: form.role,
           zonaId: form.zonaId || undefined,
           activo: form.activo,
+          permiteRegla19d: effectivePermiteRegla19d,
         });
         setSuccessMsg(`Usuario ${form.email.trim()} creado correctamente.`);
       }
@@ -226,6 +233,7 @@ export default function UsuariosPage() {
                   <TableCell sx={{ fontWeight: 700 }}>Correo</TableCell>
                   <TableCell sx={{ fontWeight: 700 }}>Rol</TableCell>
                   <TableCell sx={{ fontWeight: 700 }}>Zona Asignada</TableCell>
+                  <TableCell sx={{ fontWeight: 700 }}>Regla +19d</TableCell>
                   <TableCell sx={{ fontWeight: 700 }}>Estado</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 700 }}>
                     Acciones
@@ -235,19 +243,20 @@ export default function UsuariosPage() {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
+                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
                       Cargando usuarios...
                     </TableCell>
                   </TableRow>
                 ) : users.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
+                    <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
                       No hay usuarios registrados.
                     </TableCell>
                   </TableRow>
                 ) : (
                   users.map((u) => {
                     const isSelf = u.email === currentUser?.email;
+                    const hasRegla19d = u.role === 'SUPER_ADMIN' || Boolean(u.permiteRegla19d);
                     return (
                       <TableRow key={u.email} hover>
                         <TableCell sx={{ fontWeight: 600 }}>
@@ -274,6 +283,15 @@ export default function UsuariosPage() {
                           {u.role === 'SUPER_ADMIN'
                             ? `Todas (${u.zonaNombre || 'Default'})`
                             : u.zonaNombre || u.zonaId || 'Sin zona'}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={hasRegla19d ? 'Habilitado' : 'Solo hoy'}
+                            color={hasRegla19d ? 'success' : 'default'}
+                            variant={hasRegla19d ? 'filled' : 'outlined'}
+                            sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                          />
                         </TableCell>
                         <TableCell>
                           <Chip
@@ -388,6 +406,27 @@ export default function UsuariosPage() {
             }
             label="Cuenta activa"
           />
+
+          <Box sx={{ mt: -1 }}>
+            <FormControlLabel
+              control={
+                <Switch
+                  color="success"
+                  checked={form.role === 'SUPER_ADMIN' ? true : form.permiteRegla19d}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, permiteRegla19d: e.target.checked }))
+                  }
+                  disabled={form.role === 'SUPER_ADMIN'}
+                />
+              }
+              label="Permitir botón Regla +19d (Conciliaciones)"
+            />
+            <Typography variant="caption" sx={{ color: '#64748b', display: 'block', pl: 6, mt: -0.5 }}>
+              {form.role === 'SUPER_ADMIN'
+                ? 'Los Super Administradores siempre cuentan con este botón (inicia apagado por defecto).'
+                : 'Si está desactivado, el botón se oculta y las conciliaciones usan solo la fecha de hoy.'}
+            </Typography>
+          </Box>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={() => setModalOpen(false)} disabled={saving}>

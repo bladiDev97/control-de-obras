@@ -37,6 +37,9 @@ export class UserEntity extends GenericEntity implements IUser {
   @Attribute()
   activo!: boolean;
 
+  @Attribute()
+  permiteRegla19d?: boolean;
+
   // Legacy optional fields
   @Attribute()
   userName?: string;

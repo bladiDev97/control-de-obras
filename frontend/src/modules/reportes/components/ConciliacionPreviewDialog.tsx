@@ -58,6 +58,7 @@ interface ConciliacionPreviewDialogProps {
   setIncluirFirmaDigital?: (v: boolean) => void;
   supervisorFirmaUrl?: string;
   adminFirmaUrl?: string;
+  puedeUsarRegla19d?: boolean;
   usarReglaFecha?: boolean;
   setUsarReglaFecha?: (v: boolean) => void;
 }
@@ -83,11 +84,13 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
   setIncluirFirmaDigital,
   supervisorFirmaUrl,
   adminFirmaUrl,
+  puedeUsarRegla19d = false,
   usarReglaFecha: externalUsarReglaFecha,
   setUsarReglaFecha: externalSetUsarReglaFecha
 }) => {
-  const [localUsarReglaFecha, setLocalUsarReglaFecha] = useState<boolean>(true);
-  const usarReglaFecha = externalUsarReglaFecha !== undefined ? externalUsarReglaFecha : localUsarReglaFecha;
+  const [localUsarReglaFecha, setLocalUsarReglaFecha] = useState<boolean>(false);
+  const rawUsarReglaFecha = externalUsarReglaFecha !== undefined ? externalUsarReglaFecha : localUsarReglaFecha;
+  const usarReglaFecha = puedeUsarRegla19d ? rawUsarReglaFecha : false;
   const setUsarReglaFecha = externalSetUsarReglaFecha ?? setLocalUsarReglaFecha;
 
   if (!previewData) return null;
@@ -225,41 +228,43 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
       <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <span>Vista Previa: Conciliación de Obra</span>
-          <Button
-            size="small"
-            onClick={() => setUsarReglaFecha(!usarReglaFecha)}
-            title={usarReglaFecha ? 'Regla +19d Activada (Clic para usar Fecha de Hoy)' : 'Regla +19d Desactivada (Clic para activar)'}
-            sx={{
-              height: 30,
-              px: 1.2,
-              borderRadius: '20px',
-              border: '1px solid #cbd5e1 !important',
-              backgroundColor: '#ffffff !important',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.8,
-              cursor: 'pointer',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.06) !important',
-              '&:hover': {
-                backgroundColor: '#f8fafc !important',
-                borderColor: '#94a3b8 !important',
-              },
-            }}
-          >
-            <Box
+          {puedeUsarRegla19d && (
+            <Button
+              size="small"
+              onClick={() => setUsarReglaFecha(!usarReglaFecha)}
+              title={usarReglaFecha ? 'Regla +19d Activada (Clic para usar Fecha de Hoy)' : 'Fecha de Hoy Activada (Clic para activar Regla +19d)'}
               sx={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                backgroundColor: usarReglaFecha ? '#22c55e' : '#ef4444',
-                boxShadow: usarReglaFecha ? '0 0 6px rgba(34, 197, 94, 0.7)' : '0 0 6px rgba(239, 68, 68, 0.7)',
-                transition: 'all 0.2s ease',
+                height: 30,
+                px: 1.2,
+                borderRadius: '20px',
+                border: '1px solid #cbd5e1 !important',
+                backgroundColor: '#ffffff !important',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.8,
+                cursor: 'pointer',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.06) !important',
+                '&:hover': {
+                  backgroundColor: '#f8fafc !important',
+                  borderColor: '#94a3b8 !important',
+                },
               }}
-            />
-            <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.74rem', color: '#334155' }}>
-              Regla +19d
-            </Typography>
-          </Button>
+            >
+              <Box
+                sx={{
+                  width: 9,
+                  height: 9,
+                  borderRadius: '50%',
+                  backgroundColor: usarReglaFecha ? '#22c55e' : '#ef4444',
+                  boxShadow: usarReglaFecha ? '0 0 6px rgba(34, 197, 94, 0.7)' : '0 0 6px rgba(239, 68, 68, 0.7)',
+                  transition: 'all 0.2s ease',
+                }}
+              />
+              <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.74rem', color: '#334155' }}>
+                Regla +19d
+              </Typography>
+            </Button>
+          )}
         </Box>
         <IconButton onClick={onClose} size="small">
           <CloseIcon />
@@ -363,15 +368,17 @@ export const ConciliacionPreviewDialog: React.FC<ConciliacionPreviewDialogProps>
       </DialogContent>
       <DialogActions sx={{ p: 2, borderTop: '1px solid #ddd', backgroundColor: '#fafafa', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-          <Button
-            size="small"
-            variant="contained"
-            color={usarReglaFecha ? "success" : "primary"}
-            onClick={() => setUsarReglaFecha(!usarReglaFecha)}
-            sx={{ borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700, textTransform: 'none' }}
-          >
-            {usarReglaFecha ? '⚡ Regla Fecha (+19d): ACTIVADA' : '📅 Fecha de Hoy: ACTIVADA'}
-          </Button>
+          {puedeUsarRegla19d && (
+            <Button
+              size="small"
+              variant="contained"
+              color={usarReglaFecha ? "success" : "primary"}
+              onClick={() => setUsarReglaFecha(!usarReglaFecha)}
+              sx={{ borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700, textTransform: 'none' }}
+            >
+              {usarReglaFecha ? '⚡ Regla Fecha (+19d): ACTIVADA' : '📅 Fecha de Hoy: ACTIVADA'}
+            </Button>
+          )}
 
           {setIncluirFirmaDigital !== undefined && (
             <FormControlLabel

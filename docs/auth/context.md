@@ -13,6 +13,7 @@ Implementado end-to-end (backend + frontend) en la rama `zones` (trabajo local).
 - [x] Bootstrap automático en `AuthService.onModuleInit()`: asegura Zona Pátzcuaro (vinculada al `tenantKey` histórico) y crea un `SUPER_ADMIN` inicial (`ADMIN_EMAIL` / `ADMIN_PASSWORD`, por defecto `admin@cfe.gob.mx` / `Admin123!`) si no existe.
 - [x] Endpoints administrativos `/auth/me`, `GET/POST/PUT/DELETE /auth/users` protegidos para `SUPER_ADMIN` (sin registro público).
 - [x] Frontend: `AuthContext`, `ProtectedRoute`, `LoginPage`, `UsuariosPage`, selector de zona en `MainLayout` (para `SUPER_ADMIN`) y manejo de header `X-Zona-Id` + `401` en `src/services/api.ts`.
+- [x] Permiso por usuario `permiteRegla19d?: boolean` en `UserEntity`, `IUser`, `IAuthUserView`, `CreateUserDto`, `UpdateUserAdminDto`, `AuthService` y gestión desde `UsuariosPage.tsx` (siempre habilitado para `SUPER_ADMIN`, configurable individualmente para `USUARIO_ZONA`, desactivado por defecto).
 - [x] Pruebas unitarias en `backend/src/auth/domain/services/auth.service.spec.ts` (6/6 passing) y verificación local contra DynamoDB Local (login `USUARIO_ZONA` y `SUPER_ADMIN`, 255 obras de Zona Pátzcuaro, bloqueo `403` en `/auth/users` para `USUARIO_ZONA`).
 
 ## Qué falta implementar
