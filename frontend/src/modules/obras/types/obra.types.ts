@@ -30,6 +30,7 @@ export interface Obra {
   fechaPago?: string;
   fechaAut?: string;
   fechaSupervision?: string;
+  visitasSupervision?: number;
   numeroEstimacion?: string;
   importeEstimacion?: string;
   deducciones?: string;

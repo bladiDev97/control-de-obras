@@ -99,6 +99,24 @@ export const obrasService = {
     return api.post<ApiResponse<Obra>>('/obras/update', finalPayload).then((r) => r.data.data);
   },
 
+  enviarObservacionesSupervision: (payload: {
+    solicitudPo: string;
+    observaciones: string;
+    fechaVisita?: string;
+    fechaLimiteAtencion: string;
+    adjuntos?: Array<{ filename: string; contentBase64: string; contentType?: string }>;
+  }) =>
+    api
+      .post<
+        ApiResponse<{
+          visitasSupervision: number;
+          sentTo: string[];
+          cc: string[];
+          contratista: string;
+        }>
+      >('/obras/supervision-observaciones', payload)
+      .then((r) => r.data.data),
+
   getBitacoras: (id: string) =>
     api.get<ApiResponse<any[]>>(`/obras/${id}/bitacoras`).then((r) => r.data.data),
   getOficio: (id: string) =>

@@ -39,6 +39,7 @@ import { ObrasUpdateDto } from '../dto/obra.update.dto';
 import { ObrasTerminarDto } from '../dto/obra.terminar.dto';
 import { ObrasAsignarDto } from '../dto/obra.asignar.dto';
 import { ObrasImportDto } from '../dto/obra.import.dto';
+import { ObraSupervisionObservacionesDto } from '../dto/obra.supervision-observaciones.dto';
 
 // Models / Utils
 import { JsonResponse } from 'src/shared/application/model/json-response.class';
@@ -287,6 +288,21 @@ export class ObraController {
     return new JsonResponse({
       data: result,
       message: 'Work updated successfully',
+    });
+  }
+
+  /** Enviar observaciones de supervisión al contratista e incrementar visitasSupervision */
+  @Post(Routes.Obras.SupervisionObservaciones)
+  public async enviarObservacionesSupervision(
+    @Res({ passthrough: true }) response: Response,
+    @TenantPk() pk: string,
+    @Body() dto: ObraSupervisionObservacionesDto,
+  ): Promise<any> {
+    const result = await this.obraService.enviarObservacionesSupervision(pk, dto);
+    response.status(HttpStatus.OK);
+    return new JsonResponse({
+      data: result,
+      message: 'Observaciones de supervisión enviadas correctamente',
     });
   }
 

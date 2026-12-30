@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { obrasService } from '../../obras/services/obras.service';
+import { contratosService } from '../../contratos/services/contratos.service';
+import { Contrato } from '../../contratos/types/contrato.types';
 import { Obra } from '../../obras/types/obra.types';
 import { useAuth } from '../../auth/context/AuthContext';
 import {
@@ -69,6 +71,7 @@ export function useSupervisionSchedule() {
   const zonaKey = activeZonaId || 'default';
 
   const [obras, setObras] = useState<Obra[]>([]);
+  const [contratos, setContratos] = useState<Contrato[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -121,8 +124,12 @@ export function useSupervisionSchedule() {
     setLoading(true);
     setError(null);
     try {
-      const data = await obrasService.getAll();
+      const [data, contratosList] = await Promise.all([
+        obrasService.getAll(),
+        contratosService.getAll().catch(() => [] as Contrato[]),
+      ]);
       setObras(Array.isArray(data) ? data : []);
+      setContratos(Array.isArray(contratosList) ? contratosList : []);
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : 'No se pudieron cargar las obras pendientes.';
@@ -200,18 +207,20 @@ export function useSupervisionSchedule() {
   const markAsSupervised = useCallback(
     async (obra: Obra, fechaSupervision: string): Promise<boolean> => {
       const targetId = obra.solicitudPo || obra.id;
+      const nextVisitas = (Number(obra.visitasSupervision) || 0) + 1;
       setSavingId(obra.id);
       try {
         await obrasService.update({
           solicitudPo: targetId,
           fechaSupervision,
+          visitasSupervision: nextVisitas,
         });
 
         // Actualizar estado local inmediatamente para que desaparezca del calendario
         setObras((prev) =>
           prev.map((item) =>
             item.id === obra.id || item.solicitudPo === targetId
-              ? { ...item, fechaSupervision }
+              ? { ...item, fechaSupervision, visitasSupervision: nextVisitas }
               : item,
           ),
         );
@@ -235,6 +244,59 @@ export function useSupervisionSchedule() {
     [],
   );
 
+  const sendSupervisionObservations = useCallback(
+    async (
+      obra: Obra,
+      payload: {
+        observaciones: string;
+        fechaVisita: string;
+        fechaLimiteAtencion: string;
+        adjuntos?: Array<{ filename: string; contentBase64: string; contentType?: string }>;
+      },
+    ): Promise<{
+      ok: boolean;
+      visitasSupervision?: number;
+      sentTo?: string[];
+      errorMessage?: string;
+    }> => {
+      const targetId = obra.solicitudPo || obra.id;
+      setSavingId(obra.id);
+      try {
+        const res = await obrasService.enviarObservacionesSupervision({
+          solicitudPo: targetId,
+          observaciones: payload.observaciones,
+          fechaVisita: payload.fechaVisita,
+          fechaLimiteAtencion: payload.fechaLimiteAtencion,
+          adjuntos: payload.adjuntos,
+        });
+
+        setObras((prev) =>
+          prev.map((item) =>
+            item.id === obra.id || item.solicitudPo === targetId
+              ? { ...item, visitasSupervision: res.visitasSupervision }
+              : item,
+          ),
+        );
+
+        return {
+          ok: true,
+          visitasSupervision: res.visitasSupervision,
+          sentTo: res.sentTo,
+        };
+      } catch (err: unknown) {
+        const axiosErr = err as { response?: { data?: { message?: string | string[] } }; message?: string };
+        const rawMsg = axiosErr?.response?.data?.message;
+        const errorMessage = Array.isArray(rawMsg)
+          ? rawMsg.join(', ')
+          : rawMsg || axiosErr?.message || 'No se pudo enviar el correo de observaciones.';
+        return { ok: false, errorMessage };
+      } finally {
+        setSavingId(null);
+      }
+    },
+    [],
+  );
+
   const goToPrevWeek = useCallback(() => setWeekOffset((w) => w - 1), []);
   const goToCurrentWeek = useCallback(() => setWeekOffset(0), []);
   const goToNextWeek = useCallback(() => setWeekOffset((w) => w + 1), []);
@@ -243,6 +305,7 @@ export function useSupervisionSchedule() {
 
   return {
     allObras: obras,
+    contratos,
     schedule,
     loading,
     error,
@@ -260,6 +323,7 @@ export function useSupervisionSchedule() {
     moveObraToDay,
     resetWeekOverrides,
     markAsSupervised,
+    sendSupervisionObservations,
     refresh: fetchObras,
   };
 }

@@ -119,6 +119,9 @@ export class ObraEntity extends GenericEntity implements IObra {
   fechaSupervision?: string;
 
   @Attribute()
+  visitasSupervision?: number;
+
+  @Attribute()
   numeroEstimacion?: string;
 
   @Attribute()

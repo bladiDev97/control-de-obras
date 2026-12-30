@@ -40,6 +40,7 @@ export interface IObra extends IGenericEntity {
   fechaAut?: string;
   materialesSalida?: string;
   fechaSupervision?: string;
+  visitasSupervision?: number;
   numeroEstimacion?: string;
   importeEstimacion?: string;
   deducciones?: string;

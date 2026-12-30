@@ -127,6 +127,12 @@ export class ObrasUpdateDto {
   fechaSupervision?: string;
 
   @ApiPropertyOptional()
+  @Transform(({ value }) => (value === '' || value === undefined || value === null ? undefined : Number(value)))
+  @IsNumber()
+  @IsOptional()
+  visitasSupervision?: number;
+
+  @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   numeroEstimacion?: string;

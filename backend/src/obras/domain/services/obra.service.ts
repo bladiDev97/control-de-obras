@@ -21,6 +21,7 @@ import { S3Service } from 'src/shared/services/s3.service';
 //DTOs
 import { ObrasCreateDto } from '../../application/dto/obra.create.dto';
 import { ObrasUpdateDto } from '../../application/dto/obra.update.dto';
+import { ObraSupervisionObservacionesDto } from '../../application/dto/obra.supervision-observaciones.dto';
 
 @Injectable()
 export class ObraService {
@@ -333,6 +334,300 @@ export class ObraService {
     return {
       ...updated,
       id: sk,
+    };
+  }
+
+  /**
+   * Envía observaciones de supervisión al contratista por correo electrónico (con adjuntos en memoria)
+   * e incrementa únicamente el contador visitasSupervision en DynamoDB (sin almacenar hallazgos ni archivos).
+   */
+  public async enviarObservacionesSupervision(
+    pk: string,
+    dto: ObraSupervisionObservacionesDto,
+  ): Promise<{
+    visitasSupervision: number;
+    sentTo: string[];
+    cc: string[];
+    contratista: string;
+  }> {
+    const sk = dto.solicitudPo.startsWith('obra#') ? dto.solicitudPo : `obra#${dto.solicitudPo}`;
+    const existing = await this.obraRepository.obraDetail({ pk, sk });
+    if (!existing) {
+      throw new BadRequestException(`No se encontró la obra ${dto.solicitudPo}.`);
+    }
+
+    const contratoRaw = String(existing.contrato || '').trim();
+    const isAdmon =
+      !contratoRaw ||
+      contratoRaw.toUpperCase() === 'ADMON' ||
+      contratoRaw.toUpperCase().includes('ADMINISTRAC');
+
+    if (isAdmon) {
+      throw new BadRequestException(
+        'Esta obra no tiene un contrato de contratista asignado (es Por Administración o sin contrato).',
+      );
+    }
+
+    const cleanContratoKey = contratoRaw.replace(/^contrato#/, '');
+    const contrato = await this.contratoRepository.contratoDetail({ pk, sk: cleanContratoKey });
+    if (!contrato) {
+      throw new BadRequestException(
+        `No se encontró el contrato ${cleanContratoKey} para obtener el correo del contratista.`,
+      );
+    }
+
+    const rawCorreos: unknown = contrato.correos || [];
+    const contractorEmails = Array.isArray(rawCorreos)
+      ? rawCorreos
+          .map((item: unknown) => {
+            if (typeof item === 'string') return item.trim();
+            if (item && typeof item === 'object') {
+              const rec = item as Record<string, unknown>;
+              return String(rec.S || rec.s || '').trim();
+            }
+            return String(item || '').trim();
+          })
+          .filter((e) => Boolean(e) && e.includes('@') && e !== '[object Object]')
+      : String(rawCorreos)
+          .split(/[,;\s]+/)
+          .map((e) => e.trim())
+          .filter((e) => e.includes('@'));
+
+    if (contractorEmails.length === 0) {
+      throw new BadRequestException(
+        `El contrato ${cleanContratoKey} (${contrato.contratista || 'Contratista'}) no tiene correos registrados.`,
+      );
+    }
+
+    const contractorName = contrato.contratista || 'Contratista';
+
+    // Datos del Supervisor de Obra y Auxiliar Administrativo para CC y firma
+    let supervisorEmail = '';
+    let supervisorNombre = 'Supervisor de Obra';
+    let supervisorCargo = 'Supervisor de Obra';
+    let supervisorZona = existing.zona ? `Zona ${existing.zona}` : 'Zona Pátzcuaro';
+    let auxiliarEmail = '';
+
+    try {
+      const personnel = await this.personalRepository.personalListAll(pk);
+      if (personnel && personnel.length > 0) {
+        const supervisor = personnel.find(
+          (p) => p.cargo && p.cargo.toLowerCase().includes('supervisor'),
+        );
+        if (supervisor) {
+          supervisorEmail = supervisor.correo || '';
+          supervisorNombre =
+            `${supervisor.nombres || ''} ${supervisor.apellidoPaterno || ''} ${supervisor.apellidoMaterno || ''}`.trim() ||
+            'Supervisor de Obra';
+          supervisorCargo = supervisor.cargo || 'Supervisor de Obra';
+          if (supervisor.zona) {
+            supervisorZona = supervisor.zona.toLowerCase().startsWith('zona')
+              ? supervisor.zona
+              : `Zona ${supervisor.zona}`;
+          }
+        }
+        const auxiliar = personnel.find(
+          (p) =>
+            p.cargo &&
+            (p.cargo.toLowerCase().includes('auxiliar') ||
+              p.cargo.toLowerCase().includes('administrativo')),
+        );
+        if (auxiliar) {
+          auxiliarEmail = auxiliar.correo || '';
+        }
+      }
+    } catch (err) {
+      this.logger.warn('Error cargando personal para CC de observaciones de supervisión:', err);
+    }
+
+    const ccEmails = Array.from(new Set([supervisorEmail, auxiliarEmail].filter((e) => Boolean(e) && e.includes('@'))));
+
+    const nextVisitas = (Number(existing.visitasSupervision) || 0) + 1;
+    const fechaVisitaIso = (dto.fechaVisita || '').trim() || this.getLocalTodayIso();
+    const fechaVisitaTexto = this.formatLongDate(fechaVisitaIso);
+    const fechaLimiteTexto = this.formatLongDate(dto.fechaLimiteAtencion.trim());
+
+    const escapeHtml = (val: string): string =>
+      val
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const safeContratista = escapeHtml(contractorName);
+    const safeSolicitud = escapeHtml(existing.solicitudPo || dto.solicitudPo);
+    const safeAtObra = escapeHtml([existing.at, existing.obra].filter(Boolean).join(' · ') || '-');
+    const safeContrato = escapeHtml(cleanContratoKey);
+    const ubicacionParts = [existing.municipio, existing.poblacion].filter(Boolean);
+    const safeUbicacion = escapeHtml(
+      ubicacionParts.length > 0 ? ubicacionParts.join(' · ') : existing.rd || '-',
+    );
+    const safeObservaciones = escapeHtml(dto.observaciones.trim()).replace(/\r?\n/g, '<br />');
+    const safeZonaUpper = escapeHtml(supervisorZona.toUpperCase());
+
+    // Resolver enlace a Google Maps si existen coordenadas válidas
+    let mapsUrl = '';
+    const rawY = Number(String(existing.coordenadaY ?? '').trim());
+    const rawX = Number(String(existing.coordenadaX ?? '').trim());
+    if (Number.isFinite(rawY) && Number.isFinite(rawX) && rawY !== 0 && rawX !== 0) {
+      let lat = rawY;
+      let lng = rawX;
+      if (lat < -50 && lng > 10 && lng < 40) {
+        lat = rawX;
+        lng = rawY;
+      }
+      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        mapsUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+      }
+    }
+
+    // Preparar adjuntos en memoria (nunca se persisten en S3 ni en DynamoDB)
+    const rawAdjuntos = Array.isArray(dto.adjuntos) ? dto.adjuntos.slice(0, 6) : [];
+    let totalBytes = 0;
+    const attachments: Array<{ filename: string; content: Buffer; contentType?: string }> = [];
+    for (const adj of rawAdjuntos) {
+      const cleanB64 = String(adj.contentBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+      if (!cleanB64) continue;
+      const buf = Buffer.from(cleanB64, 'base64');
+      totalBytes += buf.length;
+      if (totalBytes > 10 * 1024 * 1024) {
+        throw new BadRequestException('El tamaño total de los archivos adjuntos no debe exceder 10 MB.');
+      }
+      attachments.push({
+        filename: adj.filename.replace(/[^\w.\-() ]+/g, '_'),
+        content: buf,
+        ...(adj.contentType ? { contentType: adj.contentType } : {}),
+      });
+    }
+
+    const attachmentsNamesHtml =
+      attachments.length > 0
+        ? `<span><strong>Evidencia adjunta:</strong> ${attachments.map((a) => escapeHtml(a.filename)).join(', ')}</span>`
+        : '';
+    const mapsLinkHtml = mapsUrl
+      ? `<a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="color:#00825a;font-weight:700;text-decoration:none;">Ver ubicación en Google Maps</a>`
+      : '';
+
+    const extraStripHtml =
+      attachmentsNamesHtml || mapsLinkHtml
+        ? `
+          <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;margin-bottom:18px;font-size:13px;color:#475569;">
+            ${attachmentsNamesHtml}${attachmentsNamesHtml && mapsLinkHtml ? '<br />' : ''}${mapsLinkHtml}
+          </div>
+        `
+        : '';
+
+    const emailHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8" />
+      </head>
+      <body style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;line-height:1.6;color:#1e293b;background-color:#f8fafc;margin:0;padding:24px 12px;">
+        <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(15,23,42,0.06);">
+          <div style="background-color:#00825a;color:#ffffff;padding:22px 24px;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td>
+                  <div style="font-size:16px;font-weight:800;letter-spacing:0.4px;">CFE DISTRIBUCIÓN · ${safeZonaUpper}</div>
+                  <div style="font-size:13px;opacity:0.92;margin-top:3px;">Notificación de Observaciones en Supervisión de Obra</div>
+                </td>
+                <td align="right" valign="middle">
+                  <span style="display:inline-block;background-color:#fef3c7;color:#92400e;font-size:11px;font-weight:800;padding:5px 11px;border-radius:999px;white-space:nowrap;">
+                    VISITA #${nextVisitas} · PENDIENTE
+                  </span>
+                </td>
+              </tr>
+            </table>
+          </div>
+
+          <div style="padding:26px 24px;">
+            <p style="margin:0 0 12px 0;font-size:15px;font-weight:700;color:#0f172a;">
+              Estimado(a) ${safeContratista}:
+            </p>
+            <p style="margin:0 0 18px 0;font-size:14px;color:#334155;">
+              Por medio del presente se le informa que durante la <strong>supervisión en campo (Visita #${nextVisitas})</strong> realizada el <strong>${escapeHtml(fechaVisitaTexto)}</strong>, se detectaron las siguientes observaciones que deberán ser solventadas para poder <strong>liberar la supervisión</strong> de la obra:
+            </p>
+
+            <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px 16px;margin-bottom:18px;">
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;color:#334155;">
+                <tr>
+                  <td style="padding:4px 8px 4px 0;"><strong>Solicitud / PO:</strong> ${safeSolicitud}</td>
+                  <td style="padding:4px 0;"><strong>AT / Obra:</strong> ${safeAtObra}</td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 8px 4px 0;"><strong>Contrato:</strong> ${safeContrato}</td>
+                  <td style="padding:4px 0;"><strong>Ubicación:</strong> ${safeUbicacion}</td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 8px 4px 0;"><strong>Fecha de visita:</strong> ${escapeHtml(fechaVisitaTexto)}</td>
+                  <td style="padding:4px 0;color:#b91c1c;"><strong>Fecha límite de atención:</strong> ${escapeHtml(fechaLimiteTexto)}</td>
+                </tr>
+              </table>
+            </div>
+
+            <div style="background-color:#fffbeb;border:1px solid #fcd34d;border-left:4px solid #d97706;border-radius:8px;padding:14px 16px;margin-bottom:18px;">
+              <div style="font-size:11px;font-weight:800;color:#92400e;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">
+                Hallazgos / Observaciones por solventar
+              </div>
+              <div style="font-size:14px;color:#451a03;line-height:1.55;">
+                ${safeObservaciones}
+              </div>
+            </div>
+
+            ${extraStripHtml}
+
+            <p style="margin:0 0 20px 0;font-size:14px;color:#334155;">
+              Se solicita solventar los puntos anteriores a más tardar el <strong style="color:#b91c1c;">${escapeHtml(fechaLimiteTexto)}</strong> y notificar una vez atendidos para programar la nueva revisión y liberar la supervisión.
+            </p>
+
+            <div style="border-top:1px solid #e2e8f0;padding-top:14px;font-size:13px;color:#475569;">
+              Atentamente,<br />
+              <strong style="color:#0f172a;">${escapeHtml(supervisorNombre)}</strong><br />
+              ${escapeHtml(supervisorCargo)} · CFE Distribución ${escapeHtml(supervisorZona)}
+            </div>
+          </div>
+
+          <div style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:12px 24px;text-align:center;font-size:11px;color:#64748b;">
+            Mensaje automático del Sistema Control de Obras CFE.
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    const subject = `Observaciones de Supervisión (Visita #${nextVisitas}) — AT ${existing.at || existing.solicitudPo} · Obra ${existing.obra || ''}`.trim();
+
+    const sent = await this.mailService.sendMail({
+      pk,
+      to: contractorEmails,
+      cc: ccEmails,
+      subject,
+      html: emailHtml,
+      attachments,
+    });
+
+    if (!sent) {
+      throw new BadRequestException(
+        'El servidor de correos (SMTP) no pudo enviar las observaciones. Verifica la configuración SMTP.',
+      );
+    }
+
+    // Guardar ÚNICAMENTE el incremento de visitasSupervision (sin observaciones ni adjuntos)
+    const updatedData: IObra = {
+      ...existing,
+      pk,
+      sk,
+      visitasSupervision: nextVisitas,
+    };
+    await this.obraRepository.obraUpdate(updatedData);
+
+    return {
+      visitasSupervision: nextVisitas,
+      sentTo: contractorEmails,
+      cc: ccEmails,
+      contratista: contractorName,
     };
   }
 

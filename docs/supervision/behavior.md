@@ -20,8 +20,10 @@ No se incluyen obras en proceso sin fecha de término en campo ni obras pendient
 4. **Respaldo sin GPS**: Si alguna obra carece de coordenadas válidas (`coordenadaY`, `coordenadaX`), se estima proximidad por coincidencia exacta normalizada (sin acentos) de `poblacion` (2 km) → `municipio` (10 km) → `area` (20 km).
 5. **Orden de visita intra-día**: Las paradas de cada día se ordenan con *Nearest Neighbor* para minimizar kilómetros recorridos y generan un enlace directo de ruta multi-parada en Google Maps.
 
-## 4. Registro de Supervisión y Refresco Semanal
-- Al hacer clic en **Supervisada** sobre una obra y confirmar la fecha, se guarda `fechaSupervision` en DynamoDB (`POST /obras/update`) y la obra desaparece inmediatamente del calendario.
+## 4. Registro de Supervisión (2 Caminos: Liberar vs Con Observaciones) y Refresco Semanal
+- Al abrir **Registrar Supervisión** sobre una obra hay dos modos:
+  1. **Liberar supervisión**: guarda `fechaSupervision` e incrementa `visitasSupervision` (+1) en DynamoDB (`POST /obras/update`); la obra desaparece inmediatamente del calendario.
+  2. **Con observaciones (Hallazgos)**: redacta las observaciones, define **Fecha de visita** y **Fecha límite de atención**, y permite adjuntar fotos/archivos opcionales. El endpoint `POST /obras/supervision-observaciones` envía el correo institucional CFE al contratista del contrato asignado (con CC al Supervisor y Auxiliar Administrativo) con los adjuntos **en memoria** y **sin guardar comentarios ni archivos en DynamoDB ni S3**. Únicamente incrementa `visitasSupervision` (+1) y la obra permanece pendiente en el calendario mostrando el badge ámbar de visitas (`1 visita`, `2 visitas`, etc.).
 - Al iniciar cada nueva semana (lunes), el calendario recalcula rutas limpias automáticamente con las obras que sigan sin `fechaSupervision`.
 
 ## 5. Buscador de Obras "De Paso" (Por AT o Coordenadas)

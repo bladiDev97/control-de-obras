@@ -19,6 +19,7 @@ export const Routes = {
     GetOne: ':id',
     Create: 'create',
     Update: 'update',
+    SupervisionObservaciones: 'supervision-observaciones',
     Terminar: ':id/terminar',
     Cancelar: ':id/cancelar',
     ClasificarOym: ':id/clasificar-oym',

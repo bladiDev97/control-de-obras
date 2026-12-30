@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -48,6 +48,8 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import WeekendIcon from '@mui/icons-material/Weekend';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import NearMeIcon from '@mui/icons-material/NearMe';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import SendIcon from '@mui/icons-material/Send';
 import { useSupervisionSchedule } from '../hooks/useSupervisionSchedule';
 import {
   DAY_META,
@@ -102,9 +104,80 @@ function formatProximityChip(item: SupervisionObraItem): string {
   return 'Sin GPS';
 }
 
+type SupervisionModalMode = 'liberar' | 'observaciones';
+
+interface TempAttachment {
+  filename: string;
+  contentBase64: string;
+  contentType: string;
+  sizeKb: number;
+}
+
+function addDaysYmd(baseDate: Date, days: number): string {
+  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + days);
+  return formatYmd(d);
+}
+
+/** Convierte archivo a base64 en memoria (comprime imágenes grandes >1280px para envío rápido por correo) */
+async function prepareAttachmentFile(file: File): Promise<TempAttachment> {
+  if (file.type.startsWith('image/')) {
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+        reader.readAsDataURL(file);
+      });
+
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Imagen no válida'));
+        el.src = dataUrl;
+      });
+
+      const maxDim = 1280;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressedUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const b64 = compressedUrl.split(',')[1] || '';
+        const baseName = file.name.replace(/\.[^.]+$/, '');
+        return {
+          filename: `${baseName}.jpg`,
+          contentBase64: b64,
+          contentType: 'image/jpeg',
+          sizeKb: Math.max(1, Math.round((b64.length * 3) / 4 / 1024)),
+        };
+      }
+    } catch {
+      // Fallback a lectura directa
+    }
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    reader.readAsDataURL(file);
+  });
+  const b64 = dataUrl.split(',')[1] || '';
+  return {
+    filename: file.name,
+    contentBase64: b64,
+    contentType: file.type || 'application/octet-stream',
+    sizeKb: Math.max(1, Math.round((b64.length * 3) / 4 / 1024)),
+  };
+}
+
 export default function SupervisionPage() {
   const {
     allObras,
+    contratos,
     schedule,
     loading,
     error,
@@ -122,6 +195,7 @@ export default function SupervisionPage() {
     moveObraToDay,
     resetWeekOverrides,
     markAsSupervised,
+    sendSupervisionObservations,
     refresh,
   } = useSupervisionSchedule();
 
@@ -140,12 +214,17 @@ export default function SupervisionPage() {
     dayKey: string;
   } | null>(null);
 
-  // Modal rápido para marcar supervisada
+  // Modal dual para registrar supervisión (Liberar vs Con observaciones)
   const [supervisingTarget, setSupervisingTarget] = useState<{
     item: SupervisionObraItem;
     suggestedDate: string;
   } | null>(null);
+  const [supervisionMode, setSupervisionMode] = useState<SupervisionModalMode>('liberar');
   const [supervisionDate, setSupervisionDate] = useState<string>(() => formatYmd(new Date()));
+  const [fechaLimiteAtencion, setFechaLimiteAtencion] = useState<string>(() => addDaysYmd(new Date(), 3));
+  const [observacionesText, setObservacionesText] = useState<string>('');
+  const [obsAttachments, setObsAttachments] = useState<TempAttachment[]>([]);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   const [snackbar, setSnackbar] = useState<{
     open: boolean;
@@ -275,35 +354,135 @@ export default function SupervisionPage() {
     setIncludeWeekend(!showWeekend);
   };
 
+  const supervisingContractInfo = useMemo(() => {
+    if (!supervisingTarget) return null;
+    const obra = supervisingTarget.item.obra;
+    const rawContrato = String(obra.contrato || '').trim();
+    const isAdmon =
+      !rawContrato ||
+      rawContrato.toUpperCase() === 'ADMON' ||
+      rawContrato.toUpperCase().includes('ADMINISTRAC');
+    if (isAdmon) {
+      return {
+        isAdmon: true,
+        contratista: obra.contratista || 'POR ADMINISTRACIÓN',
+        emails: [] as string[],
+      };
+    }
+    const cleanNum = rawContrato.replace(/^contrato#/, '').trim();
+    const found = (contratos || []).find(
+      (c) => String(c.numeroContrato || '').trim().toUpperCase() === cleanNum.toUpperCase(),
+    );
+    const emails = Array.isArray(found?.correos)
+      ? found.correos.map((e) => String(e || '').trim()).filter((e) => e.includes('@'))
+      : [];
+    return {
+      isAdmon: false,
+      contratista: found?.contratista || obra.contratista || cleanNum,
+      emails,
+    };
+  }, [supervisingTarget, contratos]);
+
   const handleOpenSuperviseModal = (
     e: React.MouseEvent | null,
     item: SupervisionObraItem,
     suggestedDayKey?: string,
   ) => {
     if (e) e.stopPropagation();
-    const targetDate = suggestedDayKey || formatYmd(new Date());
+    const today = new Date();
+    const targetDate = suggestedDayKey || formatYmd(today);
     setSupervisingTarget({ item, suggestedDate: targetDate });
-    setSupervisionDate(targetDate);
+    setSupervisionMode('liberar');
+    setSupervisionDate(formatYmd(today));
+    setFechaLimiteAtencion(addDaysYmd(today, 3));
+    setObservacionesText('');
+    setObsAttachments([]);
+  };
+
+  const handleAddAttachments = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remainingSlots = Math.max(0, 6 - obsAttachments.length);
+    const toProcess = files.slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      setSnackbar({
+        open: true,
+        message: 'Se permiten hasta 6 archivos adjuntos por correo.',
+        severity: 'info',
+      });
+    }
+
+    try {
+      const prepared = await Promise.all(toProcess.map(prepareAttachmentFile));
+      setObsAttachments((prev) => [...prev, ...prepared]);
+    } catch {
+      setSnackbar({
+        open: true,
+        message: 'No se pudo procesar alguno de los archivos seleccionados.',
+        severity: 'error',
+      });
+    }
+  };
+
+  const handleRemoveAttachment = (index: number) => {
+    setObsAttachments((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleConfirmSupervision = async () => {
-    if (!supervisingTarget || !supervisionDate) return;
+    if (!supervisingTarget) return;
     const { item } = supervisingTarget;
-    const ok = await markAsSupervised(item.obra, supervisionDate);
-    if (ok) {
+
+    if (supervisionMode === 'liberar') {
+      if (!supervisionDate) return;
+      const ok = await markAsSupervised(item.obra, supervisionDate);
+      if (ok) {
+        setSnackbar({
+          open: true,
+          message: `Supervisión liberada (${supervisionDate}) para ${item.obra.at || item.obra.solicitudPo}.`,
+          severity: 'success',
+        });
+        setSupervisingTarget(null);
+        if (detailTarget?.item.obra.id === item.obra.id) {
+          setDetailTarget(null);
+        }
+      } else {
+        setSnackbar({
+          open: true,
+          message: 'No se pudo guardar la fecha de supervisión. Intenta de nuevo.',
+          severity: 'error',
+        });
+      }
+      return;
+    }
+
+    // Modo: Con observaciones -> envía correo al contratista e incrementa visitasSupervision
+    if (!observacionesText.trim() || !fechaLimiteAtencion) return;
+    const res = await sendSupervisionObservations(item.obra, {
+      observaciones: observacionesText.trim(),
+      fechaVisita: supervisionDate || formatYmd(new Date()),
+      fechaLimiteAtencion,
+      adjuntos: obsAttachments.map(({ filename, contentBase64, contentType }) => ({
+        filename,
+        contentBase64,
+        contentType,
+      })),
+    });
+
+    if (res.ok) {
       setSnackbar({
         open: true,
-        message: `Supervisión guardada (${supervisionDate}) para ${item.obra.at || item.obra.solicitudPo}.`,
+        message: `Observaciones enviadas (Visita #${res.visitasSupervision}) a ${(res.sentTo || []).join(', ')}.`,
         severity: 'success',
       });
       setSupervisingTarget(null);
-      if (detailTarget?.item.obra.id === item.obra.id) {
-        setDetailTarget(null);
-      }
+      setObservacionesText('');
+      setObsAttachments([]);
     } else {
       setSnackbar({
         open: true,
-        message: 'No se pudo guardar la fecha de supervisión. Intenta de nuevo.',
+        message: res.errorMessage || 'No se pudo enviar el correo de observaciones.',
         severity: 'error',
       });
     }
@@ -389,25 +568,50 @@ export default function SupervisionPage() {
           '&:active': { cursor: 'grabbing' },
         }}
       >
-        {nearbyHit && (
-          <Box
-            sx={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.35,
-              px: 0.65,
-              py: 0.15,
-              mb: 0.55,
-              borderRadius: 1,
-              bgcolor: '#059669',
-              color: '#ffffff',
-              fontSize: '0.62rem',
-              fontWeight: 800,
-            }}
-          >
-            <NearMeIcon sx={{ fontSize: 11 }} />
-            De paso · {nearbyHit.source === 'gps' ? `${nearbyHit.km} km` : nearbyHit.source === 'poblacion' ? 'Misma pob.' : nearbyHit.source === 'municipio' ? 'Mismo mpio.' : 'Misma área'}
-          </Box>
+        {(nearbyHit || (Number(item.obra.visitasSupervision) || 0) > 0) && (
+          <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mb: 0.55 }}>
+            {nearbyHit && (
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.35,
+                  px: 0.65,
+                  py: 0.15,
+                  borderRadius: 1,
+                  bgcolor: '#059669',
+                  color: '#ffffff',
+                  fontSize: '0.62rem',
+                  fontWeight: 800,
+                }}
+              >
+                <NearMeIcon sx={{ fontSize: 11 }} />
+                De paso · {nearbyHit.source === 'gps' ? `${nearbyHit.km} km` : nearbyHit.source === 'poblacion' ? 'Misma pob.' : nearbyHit.source === 'municipio' ? 'Mismo mpio.' : 'Misma área'}
+              </Box>
+            )}
+            {(Number(item.obra.visitasSupervision) || 0) > 0 && (
+              <Tooltip title="Visitas de supervisión previas con observaciones enviadas al contratista">
+                <Box
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 0.3,
+                    px: 0.65,
+                    py: 0.15,
+                    borderRadius: 1,
+                    bgcolor: '#fffbeb',
+                    color: '#b45309',
+                    border: '1px solid #fde68a',
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                  }}
+                >
+                  <WarningAmberIcon sx={{ fontSize: 11 }} />
+                  {item.obra.visitasSupervision} {item.obra.visitasSupervision === 1 ? 'visita' : 'visitas'}
+                </Box>
+              </Tooltip>
+            )}
+          </Stack>
         )}
         {/* Fila 1: Parada + AT/Obra + Días en campo */}
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={0.4}>
@@ -2005,65 +2209,309 @@ export default function SupervisionPage() {
         )}
       </Dialog>
 
-      {/* Modal para confirmar fecha de supervisión */}
+      {/* Modal dual: Liberar Supervisión vs Enviar Observaciones al Contratista */}
       <Dialog
         open={Boolean(supervisingTarget)}
         onClose={() => (savingId ? undefined : setSupervisingTarget(null))}
-        maxWidth="xs"
+        maxWidth="sm"
         fullWidth
       >
-        <DialogTitle sx={{ fontWeight: 800 }}>Registrar Supervisión</DialogTitle>
-        <DialogContent>
-          {supervisingTarget && (
-            <Stack spacing={2} sx={{ mt: 0.5 }}>
-              <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0f172a' }}>
-                  {supervisingTarget.item.obra.at || supervisingTarget.item.obra.solicitudPo}
-                  {supervisingTarget.item.obra.obra ? ` · ${supervisingTarget.item.obra.obra}` : ''}
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#64748b', display: 'block' }}>
-                  {supervisingTarget.item.obra.solicitudPo}
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#334155', display: 'block', mt: 0.5 }}>
-                  📍 {[supervisingTarget.item.obra.municipio, supervisingTarget.item.obra.poblacion].filter(Boolean).join(' · ') || 'Sin ubicación'}
-                </Typography>
-              </Box>
-
-              <TextField
-                label="Fecha de Supervisión"
-                type="date"
-                value={supervisionDate}
-                onChange={(e) => setSupervisionDate(e.target.value)}
-                InputLabelProps={{ shrink: true }}
-                fullWidth
-              />
-              <Typography variant="caption" sx={{ color: '#64748b' }}>
-                Al guardar, esta obra se actualizará en el sistema y saldrá automáticamente del calendario de pendientes.
-              </Typography>
-            </Stack>
+        <DialogTitle sx={{ fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, pb: 1 }}>
+          <span>Registrar Supervisión</span>
+          {supervisingTarget && (Number(supervisingTarget.item.obra.visitasSupervision) || 0) > 0 && (
+            <Chip
+              size="small"
+              icon={<WarningAmberIcon sx={{ fontSize: 15, color: '#b45309 !important' }} />}
+              label={`${supervisingTarget.item.obra.visitasSupervision} ${supervisingTarget.item.obra.visitasSupervision === 1 ? 'visita previa' : 'visitas previas'}`}
+              sx={{ bgcolor: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', fontWeight: 800, fontSize: '0.72rem' }}
+            />
           )}
+        </DialogTitle>
+        <DialogContent>
+          {supervisingTarget && (() => {
+            const prevVisitas = Number(supervisingTarget.item.obra.visitasSupervision) || 0;
+            const nextVisita = prevVisitas + 1;
+            const hasContractorEmail = Boolean(supervisingContractInfo && !supervisingContractInfo.isAdmon && supervisingContractInfo.emails.length > 0);
+            const totalSizeKb = obsAttachments.reduce((acc, a) => acc + a.sizeKb, 0);
+
+            return (
+              <Stack spacing={2} sx={{ mt: 0.5 }}>
+                {/* Resumen de la obra */}
+                <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0f172a' }}>
+                        {supervisingTarget.item.obra.at || supervisingTarget.item.obra.solicitudPo}
+                        {supervisingTarget.item.obra.obra ? ` · ${supervisingTarget.item.obra.obra}` : ''}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#64748b', display: 'block' }}>
+                        {supervisingTarget.item.obra.solicitudPo}
+                      </Typography>
+                    </Box>
+                    {supervisingContractInfo && (
+                      <Chip
+                        size="small"
+                        label={supervisingContractInfo.contratista}
+                        sx={{ bgcolor: '#ffffff', border: '1px solid #e2e8f0', fontWeight: 700, fontSize: '0.7rem', maxWidth: 180 }}
+                      />
+                    )}
+                  </Stack>
+                  <Typography variant="caption" sx={{ color: '#334155', display: 'block', mt: 0.5 }}>
+                    📍 {[supervisingTarget.item.obra.municipio, supervisingTarget.item.obra.poblacion].filter(Boolean).join(' · ') || 'Sin ubicación'}
+                  </Typography>
+                </Box>
+
+                {/* Selector de 2 caminos: Liberar vs Con observaciones */}
+                <ToggleButtonGroup
+                  exclusive
+                  fullWidth
+                  size="small"
+                  value={supervisionMode}
+                  onChange={(_e, next: SupervisionModalMode | null) => {
+                    if (next) setSupervisionMode(next);
+                  }}
+                  sx={{
+                    bgcolor: '#f1f5f9',
+                    p: 0.5,
+                    borderRadius: 2.5,
+                    '& .MuiToggleButton-root': {
+                      border: 'none',
+                      borderRadius: '8px !important',
+                      textTransform: 'none',
+                      fontWeight: 800,
+                      fontSize: '0.8rem',
+                      py: 0.85,
+                      color: '#64748b',
+                    },
+                  }}
+                >
+                  <ToggleButton
+                    value="liberar"
+                    sx={{
+                      '&.Mui-selected': {
+                        bgcolor: '#ffffff !important',
+                        color: '#008E60 !important',
+                        boxShadow: '0 1px 4px rgba(15,23,42,0.08)',
+                      },
+                    }}
+                  >
+                    <CheckCircleOutlineIcon sx={{ fontSize: 17, mr: 0.6 }} />
+                    Liberar supervisión
+                  </ToggleButton>
+                  <ToggleButton
+                    value="observaciones"
+                    sx={{
+                      '&.Mui-selected': {
+                        bgcolor: '#ffffff !important',
+                        color: '#b45309 !important',
+                        boxShadow: '0 1px 4px rgba(15,23,42,0.08)',
+                      },
+                    }}
+                  >
+                    <WarningAmberIcon sx={{ fontSize: 17, mr: 0.6 }} />
+                    Con observaciones
+                  </ToggleButton>
+                </ToggleButtonGroup>
+
+                {supervisionMode === 'liberar' ? (
+                  <Stack spacing={1.5}>
+                    <TextField
+                      label="Fecha de Supervisión"
+                      type="date"
+                      size="small"
+                      value={supervisionDate}
+                      onChange={(e) => setSupervisionDate(e.target.value)}
+                      InputLabelProps={{ shrink: true }}
+                      fullWidth
+                    />
+                    <Typography variant="caption" sx={{ color: '#64748b' }}>
+                      Al liberar, se registrará la fecha de supervisión (Visita #{nextVisita}) y esta obra saldrá automáticamente del calendario de pendientes.
+                    </Typography>
+                  </Stack>
+                ) : (
+                  <Stack spacing={1.75}>
+                    {/* Destinatarios del contrato */}
+                    {hasContractorEmail ? (
+                      <Box
+                        sx={{
+                          px: 1.5,
+                          py: 1,
+                          borderRadius: 2,
+                          bgcolor: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          fontSize: '0.78rem',
+                          color: '#065f46',
+                        }}
+                      >
+                        <strong>Para:</strong> {supervisingContractInfo?.contratista} ({supervisingContractInfo?.emails.join(', ')})
+                      </Box>
+                    ) : (
+                      <Alert severity="warning" sx={{ borderRadius: 2, py: 0.5, fontSize: '0.78rem' }}>
+                        {supervisingContractInfo?.isAdmon
+                          ? 'Esta obra está registrada Por Administración (sin contrato de contratista).'
+                          : 'El contrato asignado no tiene correos registrados. Agrega un correo en el módulo de Contratos para poder enviar observaciones.'}
+                      </Alert>
+                    )}
+
+                    {/* Fechas: Visita y Límite de Atención */}
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                      <TextField
+                        label="Fecha de visita"
+                        type="date"
+                        size="small"
+                        value={supervisionDate}
+                        onChange={(e) => setSupervisionDate(e.target.value)}
+                        InputLabelProps={{ shrink: true }}
+                        fullWidth
+                      />
+                      <TextField
+                        label="Fecha límite de atención *"
+                        type="date"
+                        size="small"
+                        value={fechaLimiteAtencion}
+                        onChange={(e) => setFechaLimiteAtencion(e.target.value)}
+                        InputLabelProps={{ shrink: true }}
+                        fullWidth
+                      />
+                    </Stack>
+
+                    {/* Hallazgos / Observaciones (solo para correo) */}
+                    <TextField
+                      label="Observaciones / hallazgos *"
+                      placeholder="Describe los hallazgos a solventar por el contratista (ej. 1. Falta guarda en retenida...)"
+                      multiline
+                      minRows={3}
+                      maxRows={6}
+                      value={observacionesText}
+                      onChange={(e) => setObservacionesText(e.target.value)}
+                      helperText="Este texto solo se envía por correo al contratista; no se guarda en la base de datos."
+                      fullWidth
+                    />
+
+                    {/* Adjuntos opcionales en memoria */}
+                    <Box
+                      sx={{
+                        p: 1.4,
+                        borderRadius: 2,
+                        border: '1.5px dashed #f59e0b',
+                        bgcolor: '#fffbeb',
+                      }}
+                    >
+                      <input
+                        ref={attachmentInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf"
+                        style={{ display: 'none' }}
+                        onChange={handleAddAttachments}
+                      />
+                      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                        <Box>
+                          <Typography variant="caption" sx={{ fontWeight: 800, color: '#92400e', display: 'block' }}>
+                            Evidencias adjuntas (opcional · máx. 6 archivos)
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: '#b45309', fontSize: '0.7rem' }}>
+                            Solo se adjuntan al correo; no se guardan en el sistema.
+                          </Typography>
+                        </Box>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<AttachFileIcon sx={{ fontSize: 15 }} />}
+                          onClick={() => attachmentInputRef.current?.click()}
+                          disabled={obsAttachments.length >= 6 || Boolean(savingId)}
+                          sx={{
+                            borderColor: '#d97706',
+                            color: '#92400e',
+                            bgcolor: '#ffffff',
+                            textTransform: 'none',
+                            fontWeight: 700,
+                            borderRadius: 1.5,
+                            whiteSpace: 'nowrap',
+                            '&:hover': { bgcolor: '#fef3c7', borderColor: '#b45309' },
+                          }}
+                        >
+                          Adjuntar
+                        </Button>
+                      </Stack>
+
+                      {obsAttachments.length > 0 && (
+                        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                          {obsAttachments.map((att, idx) => (
+                            <Chip
+                              key={`${att.filename}-${idx}`}
+                              size="small"
+                              label={`${att.filename} (${att.sizeKb} KB)`}
+                              onDelete={() => handleRemoveAttachment(idx)}
+                              sx={{ bgcolor: '#ffffff', border: '1px solid #fde68a', fontSize: '0.72rem', fontWeight: 600 }}
+                            />
+                          ))}
+                          <Typography variant="caption" sx={{ color: '#92400e', alignSelf: 'center', ml: 0.5, fontWeight: 700 }}>
+                            Total: {(totalSizeKb / 1024).toFixed(2)} MB
+                          </Typography>
+                        </Stack>
+                      )}
+                    </Box>
+
+                    <Typography variant="caption" sx={{ color: '#64748b' }}>
+                      La obra permanecerá pendiente en el calendario registrando únicamente <strong>Visita #{nextVisita}</strong>.
+                    </Typography>
+                  </Stack>
+                )}
+              </Stack>
+            );
+          })()}
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        <DialogActions sx={{ px: 3, pb: 2.25 }}>
           <Button
             onClick={() => setSupervisingTarget(null)}
             disabled={Boolean(savingId)}
-            sx={{ textTransform: 'none', fontWeight: 700 }}
+            sx={{ textTransform: 'none', fontWeight: 700, color: '#64748b' }}
           >
             Cancelar
           </Button>
-          <Button
-            variant="contained"
-            onClick={handleConfirmSupervision}
-            disabled={!supervisionDate || Boolean(savingId)}
-            sx={{
-              bgcolor: '#008E60',
-              '&:hover': { bgcolor: '#00724d' },
-              textTransform: 'none',
-              fontWeight: 700,
-            }}
-          >
-            {savingId ? 'Guardando...' : 'Confirmar Supervisión'}
-          </Button>
+          {supervisionMode === 'liberar' ? (
+            <Button
+              variant="contained"
+              onClick={handleConfirmSupervision}
+              disabled={!supervisionDate || Boolean(savingId)}
+              startIcon={savingId ? <CircularProgress size={14} color="inherit" /> : <CheckCircleOutlineIcon sx={{ fontSize: 17 }} />}
+              sx={{
+                bgcolor: '#008E60',
+                '&:hover': { bgcolor: '#00724d' },
+                textTransform: 'none',
+                fontWeight: 700,
+                borderRadius: 2,
+              }}
+            >
+              {savingId ? 'Guardando...' : 'Confirmar y liberar'}
+            </Button>
+          ) : (
+            <Button
+              variant="contained"
+              onClick={handleConfirmSupervision}
+              disabled={
+                Boolean(savingId) ||
+                !observacionesText.trim() ||
+                !fechaLimiteAtencion ||
+                !supervisingContractInfo ||
+                supervisingContractInfo.isAdmon ||
+                supervisingContractInfo.emails.length === 0
+              }
+              startIcon={savingId ? <CircularProgress size={14} color="inherit" /> : <SendIcon sx={{ fontSize: 16 }} />}
+              sx={{
+                bgcolor: '#d97706',
+                '&:hover': { bgcolor: '#b45309' },
+                textTransform: 'none',
+                fontWeight: 700,
+                borderRadius: 2,
+              }}
+            >
+              {savingId
+                ? 'Enviando correo...'
+                : `Enviar hallazgos (Visita #${(Number(supervisingTarget?.item.obra.visitasSupervision) || 0) + 1})`}
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 

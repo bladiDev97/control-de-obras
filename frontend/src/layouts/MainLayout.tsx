@@ -321,7 +321,7 @@ export default function MainLayout() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <span style={{ backgroundColor: 'rgba(255,255,255,0.2)', padding: '3px 10px', borderRadius: '12px', fontSize: '0.70rem', fontWeight: 700 }}>
-                v2.5.0-zones
+                v2.6.0
               </span>
               <span>CFE DISTRIBUCIÓN</span>
             </div>
