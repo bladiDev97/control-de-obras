@@ -360,16 +360,7 @@ export const ConfiguracionPage: React.FC = () => {
   }
 
   return (
-    <Box sx={{ p: 4, maxWidth: '860px', margin: '0 auto' }}>
-      <Typography variant="h5" sx={{ fontWeight: 'bold', mb: 1, color: '#0f172a' }}>
-        Configuración de Conexiones
-      </Typography>
-      <Typography variant="body2" sx={{ color: '#64748b', mb: 4 }}>
-        {isSuperAdmin
-          ? 'Configura los parámetros del servidor de salida de correo (SMTP) y las alertas gratuitas por Telegram para múltiples destinatarios.'
-          : 'Configura los destinatarios y horarios de alertas gratuitas por Telegram para tu zona.'}
-      </Typography>
-
+    <Box sx={{ px: { xs: 1, sm: 4 }, py: 2, maxWidth: '860px', margin: '0 auto' }}>
       {isSuperAdmin && (
         <Card
           sx={{

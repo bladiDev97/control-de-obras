@@ -16,6 +16,7 @@ import {
   Grid,
   Divider,
 } from '@mui/material';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import * as XLSX from 'xlsx';
 import { obrasService } from '../../obras/services/obras.service';
 import { useAuth } from '../../auth/context/AuthContext';
@@ -360,6 +361,7 @@ export default function ExcelImportPage() {
                   style={{ display: 'none' }}
                   onChange={(e) => handleFileChange(e, 'siad-plus')}
                 />
+                <CloudUploadIcon sx={{ fontSize: 44, color: '#008E60', mb: 1 }} />
                 <Typography variant="subtitle2" sx={{ color: '#0f172a', fontWeight: 'bold' }} gutterBottom>
                   {fileNameSiad ? fileNameSiad : 'Selecciona o arrastra archivo SIAD PLUS aquí'}
                 </Typography>
@@ -455,6 +457,7 @@ export default function ExcelImportPage() {
                   style={{ display: 'none' }}
                   onChange={(e) => handleFileChange(e, 'senasol')}
                 />
+                <CloudUploadIcon sx={{ fontSize: 44, color: '#008E60', mb: 1 }} />
                 <Typography variant="subtitle2" sx={{ color: '#0f172a', fontWeight: 'bold' }} gutterBottom>
                   {fileNameSenasol ? fileNameSenasol : 'Selecciona o arrastra archivo SENASOL aquí'}
                 </Typography>

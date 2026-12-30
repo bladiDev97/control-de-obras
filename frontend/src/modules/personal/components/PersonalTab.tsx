@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   Box,
   Button,
-  Card,
-  CardContent,
   Typography,
   TextField,
   Dialog,
@@ -303,47 +301,49 @@ export const PersonalTab: React.FC = () => {
     },
   ];
 
+  const registrarPersonalButton = (
+    <Box sx={{ display: 'flex', justifyContent: 'flex-end', width: { xs: '100%', md: 'auto' }, ml: { md: 'auto' } }}>
+      <Button
+        variant="contained"
+        size="small"
+        startIcon={<PersonAddIcon />}
+        onClick={handleOpenCreate}
+        sx={{
+          borderRadius: '10px',
+          textTransform: 'none',
+          fontWeight: 'bold',
+          px: 2.2,
+          height: 38,
+          whiteSpace: 'nowrap',
+          backgroundColor: 'var(--color-primary)',
+          '&:hover': {
+            backgroundColor: 'var(--color-primary-hover)',
+          },
+        }}
+      >
+        Registrar Personal
+      </Button>
+    </Box>
+  );
+
   return (
     <div>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <h1 className="page-title" style={{ margin: 0 }}>
-          Datos de Personal de CFE (Datos CF)
-        </h1>
-        <Button
-          variant="contained"
-          startIcon={<PersonAddIcon />}
-          onClick={handleOpenCreate}
-          sx={{
-            borderRadius: '12px',
-            textTransform: 'none',
-            fontWeight: 'bold',
-            px: 3,
-            py: 1.2,
-            backgroundColor: 'var(--color-primary)',
-            '&:hover': {
-              backgroundColor: 'var(--color-primary-hover)',
-            },
-          }}
-        >
-          Registrar Personal
-        </Button>
-      </Box>
-
-      <Card className="card" sx={{ mb: 4 }}>
-        <CardContent sx={{ p: 3 }}>
-          <Typography variant="body2" sx={{ color: 'var(--color-text-light)', mb: 3 }}>
-            Registra el personal de tu zona.
-          </Typography>
-
-          {loading ? (
-            <Typography variant="body2" align="center" sx={{ py: 4 }}>
-              Cargando personal...
-            </Typography>
-          ) : (
-            <ReusableTable columns={columns} rows={personalList} />
-          )}
-        </CardContent>
-      </Card>
+      {loading ? (
+        <Typography variant="body2" align="center" sx={{ py: 4 }}>
+          Cargando personal...
+        </Typography>
+      ) : (
+        <ReusableTable
+          columns={columns}
+          rows={personalList}
+          showStatusFilter={false}
+          showTipoObraFilter={false}
+          showAnioFilter={false}
+          showColorFilter={false}
+          showAdvancedFilters={false}
+          toolbarExtra={registrarPersonalButton}
+        />
+      )}
 
       {/* Modal Dialog for Create & Edit */}
       <Dialog

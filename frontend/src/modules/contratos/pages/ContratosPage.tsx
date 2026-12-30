@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   Button,
   Typography,
-  Card,
-  CardContent,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -25,7 +23,6 @@ import {
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
-import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { useNavigate } from 'react-router-dom';
 import { contratosService } from '../services/contratos.service';
@@ -357,26 +354,20 @@ export default function ContratosPage() {
 
   return (
     <div>
-      <Card className="card" sx={{ mb: 4 }}>
-        <CardContent sx={{ p: 1 }}>
-          <Typography variant="h6" sx={{ color: 'var(--color-secondary)', display: 'flex', alignItems: 'center', gap: 1, mb: 1, mt: 1, px: 2 }}>
-            <AccountBalanceWalletIcon /> Control de Contratos
-          </Typography>
-          <Typography variant="body2" sx={{ color: 'var(--color-text-light)', mb: 3, px: 2 }}>
-            Gestiona de contratos y asigna mano de obra
-          </Typography>
-
-          {loading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
-          ) : (
-            <ReusableTable
-              columns={tableColumns}
-              rows={contratos}
-              toolbarExtra={registrarContratoButton}
-            />
-          )}
-        </CardContent>
-      </Card>
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
+      ) : (
+        <ReusableTable
+          columns={tableColumns}
+          rows={contratos}
+          showStatusFilter={false}
+          showTipoObraFilter={false}
+          showAnioFilter={false}
+          showColorFilter={false}
+          showAdvancedFilters={false}
+          toolbarExtra={registrarContratoButton}
+        />
+      )}
 
       {/* Dialog: Registrar Contrato */}
       <Dialog open={uploadOpen} onClose={() => !importing && setUploadOpen(false)} maxWidth="md" fullWidth>
