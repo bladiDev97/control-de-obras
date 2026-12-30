@@ -158,7 +158,6 @@ export default function ReportesPage() {
     { key: 'obra', label: 'OBRA' },
     { key: 'activo', label: 'ACTIVO' },
     { key: 'orden', label: 'ORDEN' },
-    { key: 'contratista', label: 'CONTRATISTA' }
   ];
 
   const handleOpenPreview = async (obraId: string, type: 'oficio' | 'conciliacion') => {

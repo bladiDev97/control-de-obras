@@ -15,13 +15,7 @@ import {
   Box,
   Grid,
   Divider,
-  Chip,
 } from '@mui/material';
-import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import ClearIcon from '@mui/icons-material/Clear';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
-import LocationOnIcon from '@mui/icons-material/LocationOn';
 import * as XLSX from 'xlsx';
 import { obrasService } from '../../obras/services/obras.service';
 import { useAuth } from '../../auth/context/AuthContext';
@@ -324,31 +318,14 @@ export default function ExcelImportPage() {
 
   return (
     <div>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 2 }}>
-        <h1 className="page-title" style={{ marginBottom: 0 }}>
-          <span>⚡ Importación Masiva de Solicitudes (Excel)</span>
-        </h1>
-        {activeZonaNombre && (
-          <Chip
-            icon={<LocationOnIcon />}
-            label={`Filtro activo: Solo Zona ${activeZonaNombre}`}
-            color="success"
-            variant="outlined"
-            sx={{ fontWeight: 700, bgcolor: '#f0fdf4' }}
-          />
-        )}
-      </Box>
-
       <Grid container spacing={3}>
         {/* Column 1: SIAD PLUS */}
         <Grid item xs={12} md={6}>
           <Card className="card" sx={{ height: '100%', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column' }}>
             <CardContent sx={{ p: 4, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
               <Box sx={{ mb: 2 }}>
-                <Typography variant="h6" color="primary" sx={{ fontWeight: '850', mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-                  📁 Reporte SIAD PLUS
-                </Typography>
-                <Typography variant="body2" color="textSecondary" sx={{ minHeight: '44px' }}>
+                <Typography variant="h6" color="primary" sx={{ fontWeight: '850' }}>
+                  Reporte SIAD PLUS
                 </Typography>
               </Box>
 
@@ -383,7 +360,6 @@ export default function ExcelImportPage() {
                   style={{ display: 'none' }}
                   onChange={(e) => handleFileChange(e, 'siad-plus')}
                 />
-                <CloudUploadIcon sx={{ fontSize: 44, color: '#008E60', mb: 1 }} />
                 <Typography variant="subtitle2" sx={{ color: '#0f172a', fontWeight: 'bold' }} gutterBottom>
                   {fileNameSiad ? fileNameSiad : 'Selecciona o arrastra archivo SIAD PLUS aquí'}
                 </Typography>
@@ -395,7 +371,7 @@ export default function ExcelImportPage() {
               {resultSiad && (
                 <Alert
                   severity={resultSiad.severity || (resultSiad.success ? 'success' : 'error')}
-                  icon={resultSiad.success ? <CheckCircleOutlineIcon /> : undefined}
+                  icon={false}
                   sx={{ mb: 3, borderRadius: '8px', fontWeight: '500' }}
                 >
                   {resultSiad.message}
@@ -416,14 +392,12 @@ export default function ExcelImportPage() {
                       textTransform: 'none',
                       borderRadius: '8px',
                     }}
-                    startIcon={<PlayArrowIcon />}
                   >
                     {importingSiad ? 'Procesando...' : `Importar SIAD PLUS (${rowsSiad.length})`}
                   </Button>
                   <Button
                     variant="outlined"
                     color="error"
-                    startIcon={<ClearIcon />}
                     onClick={() => handleClear('siad-plus')}
                     disabled={importingSiad}
                     sx={{
@@ -445,10 +419,8 @@ export default function ExcelImportPage() {
           <Card className="card" sx={{ height: '100%', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column' }}>
             <CardContent sx={{ p: 4, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
               <Box sx={{ mb: 2 }}>
-                <Typography variant="h6" color="primary" sx={{ fontWeight: '850', mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="h6" color="primary" sx={{ fontWeight: '850' }}>
                   Reporte SENASOL
-                </Typography>
-                <Typography variant="body2" color="textSecondary" sx={{ minHeight: '44px' }}>
                 </Typography>
               </Box>
 
@@ -483,7 +455,6 @@ export default function ExcelImportPage() {
                   style={{ display: 'none' }}
                   onChange={(e) => handleFileChange(e, 'senasol')}
                 />
-                <CloudUploadIcon sx={{ fontSize: 44, color: '#008E60', mb: 1 }} />
                 <Typography variant="subtitle2" sx={{ color: '#0f172a', fontWeight: 'bold' }} gutterBottom>
                   {fileNameSenasol ? fileNameSenasol : 'Selecciona o arrastra archivo SENASOL aquí'}
                 </Typography>
@@ -495,7 +466,7 @@ export default function ExcelImportPage() {
               {resultSenasol && (
                 <Alert
                   severity={resultSenasol.severity || (resultSenasol.success ? 'success' : 'error')}
-                  icon={resultSenasol.success ? <CheckCircleOutlineIcon /> : undefined}
+                  icon={false}
                   sx={{ mb: 3, borderRadius: '8px', fontWeight: '500' }}
                 >
                   {resultSenasol.message}
@@ -516,14 +487,12 @@ export default function ExcelImportPage() {
                       textTransform: 'none',
                       borderRadius: '8px',
                     }}
-                    startIcon={<PlayArrowIcon />}
                   >
                     {importingSenasol ? 'Procesando...' : `Importar SENASOL (${rowsSenasol.length})`}
                   </Button>
                   <Button
                     variant="outlined"
                     color="error"
-                    startIcon={<ClearIcon />}
                     onClick={() => handleClear('senasol')}
                     disabled={importingSenasol}
                     sx={{
