@@ -21,6 +21,7 @@ export interface Contrato {
   correos?: string[];
   residenteObra?: string;
   conceptos: ConceptoContrato[];
+  obrasAsignadas?: number;
 }
 
 export interface Asignacion {

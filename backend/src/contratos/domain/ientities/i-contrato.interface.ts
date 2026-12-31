@@ -23,4 +23,5 @@ export interface IContrato extends IGenericEntity {
   correos?: string[];
   residenteObra?: string;
   conceptos: IConceptoContrato[];
+  obrasAsignadas?: number;
 }

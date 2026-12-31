@@ -12,6 +12,8 @@ export interface IContratoRepository {
   contratoDetail(keys: IGeneric): Promise<IContrato>;
   contratoDelete(keys: IGeneric): Promise<IContrato>;
   contratoListAll(pk: string): Promise<IContrato[]>;
+  countObrasByContrato(pk: string): Promise<Map<string, number>>;
+  countObrasBySingleContrato(pk: string, numeroContrato: string): Promise<number>;
 
   asignacionSave(body: IAsignacion): Promise<IAsignacion>;
   asignacionList(pk: string, numeroContrato: string): Promise<IAsignacion[]>;

@@ -1,6 +1,6 @@
 # Contexto actual — Contratos
 
-Última actualización: 2026-11-08
+Última actualización: 2026-12-31
 
 ## Estado general
 Implementado tanto en backend (`ContratoController`, `ContratoService`, TypeDORM) como en frontend (`src/modules/contratos/`). Permite la gestión y consulta de contratos con visualización de montos y avance presupuestal.
@@ -10,6 +10,7 @@ Implementado tanto en backend (`ContratoController`, `ContratoService`, TypeDORM
 - [x] Repositorio `ContratoRepository` extendiendo `TypeDORMRepository`.
 - [x] Endpoints para creación, actualización y consulta de contratos.
 - [x] Registro y vinculación de asignaciones y estimaciones.
+- [x] Protección contra eliminación de contratos con obras asignadas: `ContratoRepository.countObrasByContrato` / `countObrasBySingleContrato` calcula las obras activas asignadas (incluyendo paginación de DynamoDB), `ContratoService.getAll` devuelve `obrasAsignadas`, `ContratoService.delete` rechaza con `409 Conflict` si `obrasAsignadas > 0`, `contratoDelete` invalida el caché `contrato_all_<pk>`, y `ContratosPage.tsx` deshabilita el botón eliminar con tooltip explicativo y manejo de alerta de error.
 - [x] Interfaz frontend en `src/modules/contratos/` para listado y detalle de contratos.
 
 ## Qué falta implementar

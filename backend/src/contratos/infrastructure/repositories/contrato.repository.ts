@@ -63,9 +63,47 @@ export class ContratoRepository
   }
 
   public async contratoDelete(keys: IGeneric): Promise<ContratoEntity> {
+    globalCache.clear(`contrato_all_${keys.pk}`);
     const sk = keys.sk && keys.sk.startsWith('contrato#') ? keys.sk : `contrato#${keys.sk}`;
     const deleteKeys = { pk: keys.pk, sk };
     return await super.delateItem(deleteKeys);
+  }
+
+  private normalizeContratoNum(val?: string): string {
+    return String(val || '').replace(/^contrato#/i, '').trim().toUpperCase();
+  }
+
+  public async countObrasByContrato(pk: string): Promise<Map<string, number>> {
+    const encryptedPk = CryptoService.encryptEmail(pk);
+    const counts = new Map<string, number>();
+    let cursor: DocumentClientTypes.Key | undefined = undefined;
+
+    do {
+      const result = await this.entityManager.find<ObraEntity>(
+        ObraEntity,
+        encryptedPk,
+        {
+          keyCondition: { BEGINS_WITH: 'obra#' },
+          ...(cursor ? { cursor } : {}),
+        },
+      );
+      for (const item of result.items || []) {
+        if (!item || item.isDelete || item.clasificacionOym) continue;
+        const norm = this.normalizeContratoNum(item.contrato);
+        if (!norm || norm === 'ADMON') continue;
+        counts.set(norm, (counts.get(norm) || 0) + 1);
+      }
+      cursor = result.cursor;
+    } while (cursor);
+
+    return counts;
+  }
+
+  public async countObrasBySingleContrato(pk: string, numeroContrato: string): Promise<number> {
+    const target = this.normalizeContratoNum(numeroContrato);
+    if (!target) return 0;
+    const counts = await this.countObrasByContrato(pk);
+    return counts.get(target) || 0;
   }
 
   public async contratoListAll(pk: string): Promise<ContratoEntity[]> {

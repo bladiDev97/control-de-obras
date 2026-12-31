@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { IContrato } from '../ientities/i-contrato.interface';
 import { IAsignacion } from '../ientities/i-asignacion.interface';
 import { IEstimacion } from '../ientities/i-estimacion.interface';
@@ -14,11 +14,19 @@ export class ContratoService {
   constructor(private readonly contratoRepository: ContratoRepository) {}
 
   public async getAll(pk: string): Promise<IContrato[]> {
-    const contracts = await this.contratoRepository.contratoListAll(pk);
-    return contracts.map((item) => ({
-      ...item,
-      numeroContrato: item.sk ? item.sk.replace('contrato#', '') : item.numeroContrato,
-    }));
+    const [contracts, obrasCounts] = await Promise.all([
+      this.contratoRepository.contratoListAll(pk),
+      this.contratoRepository.countObrasByContrato(pk),
+    ]);
+    return contracts.map((item) => {
+      const numeroContrato = item.sk ? item.sk.replace('contrato#', '') : item.numeroContrato;
+      const norm = String(numeroContrato || '').replace(/^contrato#/i, '').trim().toUpperCase();
+      return {
+        ...item,
+        numeroContrato,
+        obrasAsignadas: obrasCounts.get(norm) || 0,
+      };
+    });
   }
 
   public async getOne(pk: string, numeroContrato: string): Promise<IContrato> {
@@ -94,7 +102,15 @@ export class ContratoService {
   }
 
   public async delete(pk: string, numeroContrato: string): Promise<IContrato> {
-    const keys: IGeneric = { pk, sk: numeroContrato };
+    const cleanNum = String(numeroContrato || '').replace(/^contrato#/i, '').trim();
+    const obrasAsignadas = await this.contratoRepository.countObrasBySingleContrato(pk, cleanNum);
+    if (obrasAsignadas > 0) {
+      throw new ConflictException(
+        `No se puede eliminar el contrato ${cleanNum} porque tiene ${obrasAsignadas} ${obrasAsignadas === 1 ? 'obra asignada' : 'obras asignadas'}.`,
+      );
+    }
+
+    const keys: IGeneric = { pk, sk: cleanNum };
     const deleted = await this.contratoRepository.contratoDelete(keys);
     return {
       ...deleted,

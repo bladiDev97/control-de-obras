@@ -18,6 +18,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   InputAdornment,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -73,6 +74,7 @@ export default function ContratosPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [pageError, setPageError] = useState('');
 
   // Contract form fields
   const [formNumeroContrato, setFormNumeroContrato] = useState('');
@@ -236,13 +238,28 @@ export default function ContratosPage() {
     setUploadOpen(true);
   };
 
-  const handleDelete = async (numeroContrato: string) => {
-    if (window.confirm(`¿Estás seguro de eliminar el contrato ${numeroContrato}?`)) {
+  const handleDelete = async (contrato: Contrato) => {
+    const obrasCount = contrato.obrasAsignadas || 0;
+    if (obrasCount > 0) {
+      setPageError(
+        `No se puede eliminar el contrato ${contrato.numeroContrato} porque tiene ${obrasCount} ${obrasCount === 1 ? 'obra asignada' : 'obras asignadas'}.`,
+      );
+      return;
+    }
+
+    if (window.confirm(`¿Estás seguro de eliminar el contrato ${contrato.numeroContrato}?`)) {
+      setPageError('');
       try {
-        await contratosService.delete(numeroContrato);
+        await contratosService.delete(contrato.numeroContrato);
         loadContratos();
-      } catch (err) {
+      } catch (err: any) {
         console.error('Error al eliminar contrato:', err);
+        const apiMsg = err?.response?.data?.message;
+        setPageError(
+          Array.isArray(apiMsg)
+            ? apiMsg.join(', ')
+            : apiMsg || 'No se pudo eliminar el contrato.',
+        );
       }
     }
   };
@@ -282,25 +299,45 @@ export default function ContratosPage() {
     {
       key: 'numeroContrato',
       label: 'Acciones',
-      render: (row: Contrato) => (
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<VisibilityIcon />}
-            onClick={() => navigate(`/contratos/${row.numeroContrato}`)}
-            sx={{ textTransform: 'none', borderRadius: '8px', fontSize: '0.75rem' }}
-          >
-            Ver Hojas
-          </Button>
-          <IconButton color="primary" onClick={() => handleEditClick(row)}>
-            <EditIcon />
-          </IconButton>
-          <IconButton color="error" onClick={() => handleDelete(row.numeroContrato)}>
-            <DeleteIcon />
-          </IconButton>
-        </Box>
-      ),
+      render: (row: Contrato) => {
+        const obrasCount = row.obrasAsignadas || 0;
+        const hasObras = obrasCount > 0;
+        return (
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<VisibilityIcon />}
+              onClick={() => navigate(`/contratos/${row.numeroContrato}`)}
+              sx={{ textTransform: 'none', borderRadius: '8px', fontSize: '0.75rem' }}
+            >
+              Ver Hojas
+            </Button>
+            <Tooltip title="Editar contrato">
+              <IconButton color="primary" onClick={() => handleEditClick(row)}>
+                <EditIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip
+              title={
+                hasObras
+                  ? `No se puede eliminar: tiene ${obrasCount} ${obrasCount === 1 ? 'obra asignada' : 'obras asignadas'}`
+                  : 'Eliminar contrato'
+              }
+            >
+              <span>
+                <IconButton
+                  color="error"
+                  disabled={hasObras}
+                  onClick={() => handleDelete(row)}
+                >
+                  <DeleteIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Box>
+        );
+      },
     },
   ];
 
@@ -354,6 +391,11 @@ export default function ContratosPage() {
 
   return (
     <div>
+      {pageError && (
+        <Alert severity="error" onClose={() => setPageError('')} sx={{ mb: 2, borderRadius: 2 }}>
+          {pageError}
+        </Alert>
+      )}
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
       ) : (
